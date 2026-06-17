@@ -5,7 +5,7 @@ module Pathogen
     module Version
       MAJOR = 1
       MINOR = 1
-      PATCH = 11
+      PATCH = 12
 
       STRING = [MAJOR, MINOR, PATCH].join('.').freeze
     end
