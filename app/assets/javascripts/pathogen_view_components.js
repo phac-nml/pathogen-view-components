@@ -7,6 +7,8 @@ import SidebarController from "pathogen_view_components/sidebar_controller";
 import ToolbarController from "pathogen_view_components/toolbar_controller";
 import AvatarController from "pathogen_view_components/avatar_controller";
 import CopyableValueController from "pathogen_view_components/copyable_value_controller";
+import ToastController from "pathogen_view_components/toast_controller";
+import ToasterController from "pathogen_view_components/toaster_controller";
 
 function registerPathogenControllers(application) {
   if (!application || typeof application.register !== "function") {
@@ -22,10 +24,12 @@ function registerPathogenControllers(application) {
   application.register("pathogen--toolbar", ToolbarController);
   application.register("pathogen--avatar", AvatarController);
   application.register("pathogen--copyable-value", CopyableValueController);
+  application.register("pathogen--toast", ToastController);
+  application.register("pathogen--toaster", ToasterController);
 
   if (import.meta.env?.DEV) {
     // eslint-disable-next-line no-console
-    console.debug("[pathogen] Registered 8 Stimulus controllers");
+    console.debug("[pathogen] Registered 10 Stimulus controllers");
   }
 }
 
@@ -38,5 +42,7 @@ export {
   ToolbarController,
   AvatarController,
   CopyableValueController,
+  ToastController,
+  ToasterController,
   registerPathogenControllers,
 };
