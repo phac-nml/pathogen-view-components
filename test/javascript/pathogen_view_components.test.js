@@ -8,6 +8,9 @@ import {
   registerPathogenControllers,
   SidebarController,
   TabsController,
+  ToastController,
+  ToasterController,
+  ToastSettingsController,
   ToolbarController,
   TooltipController,
 } from "../../app/assets/javascripts/pathogen_view_components";
@@ -29,6 +32,9 @@ describe("pathogen_view_components entrypoint", () => {
     expect(ToolbarController).toBeTypeOf("function");
     expect(AvatarController).toBeTypeOf("function");
     expect(CopyableValueController).toBeTypeOf("function");
+    expect(ToastController).toBeTypeOf("function");
+    expect(ToasterController).toBeTypeOf("function");
+    expect(ToastSettingsController).toBeTypeOf("function");
   });
 
   it("registers all controllers under their Pathogen identifiers", () => {
@@ -45,6 +51,9 @@ describe("pathogen_view_components entrypoint", () => {
       ["pathogen--toolbar", ToolbarController],
       ["pathogen--avatar", AvatarController],
       ["pathogen--copyable-value", CopyableValueController],
+      ["pathogen--toast", ToastController],
+      ["pathogen--toaster", ToasterController],
+      ["pathogen--toast-settings", ToastSettingsController],
     ]);
   });
 
@@ -54,7 +63,7 @@ describe("pathogen_view_components entrypoint", () => {
 
     registerPathogenControllers(createApplication());
 
-    expect(debug).toHaveBeenCalledWith("[pathogen] Registered 8 Stimulus controllers");
+    expect(debug).toHaveBeenCalledWith("[pathogen] Registered 11 Stimulus controllers");
   });
 
   it("stays silent outside of development", () => {

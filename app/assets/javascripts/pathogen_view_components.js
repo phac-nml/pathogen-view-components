@@ -31,7 +31,7 @@ function registerPathogenControllers(application) {
 
   if (import.meta.env?.DEV) {
     // eslint-disable-next-line no-console
-    console.debug("[pathogen] Registered 10 Stimulus controllers");
+    console.debug("[pathogen] Registered 11 Stimulus controllers");
   }
 }
 
