@@ -1,4 +1,6 @@
 import { Controller } from "@hotwired/stimulus";
+import { acquireScrollLock, releaseScrollLock } from "pathogen_view_components/scroll_lock";
+import { registerModal, unregisterModal } from "pathogen_view_components/modal_stack";
 
 import { SidebarFlyout } from "pathogen_view_components/sidebar_controller/flyout";
 
@@ -41,7 +43,6 @@ export default class SidebarController extends Controller {
   #offcanvasOpen = false;
   #lastTrigger = null;
   #scrollLocked = false;
-  #originalBodyOverflow = "";
 
   connect() {
     this.#listeners = new AbortController();
@@ -303,7 +304,10 @@ export default class SidebarController extends Controller {
 
     if (visibleOpen) {
       this.#copyNavigationNameToDialog();
-      if (!this.dialogTarget.open) this.dialogTarget.showModal();
+      if (!this.dialogTarget.open) {
+        this.dialogTarget.showModal();
+      }
+      registerModal(this.dialogTarget);
       this.#lockBodyScroll();
       return;
     }
@@ -315,15 +319,14 @@ export default class SidebarController extends Controller {
   #lockBodyScroll() {
     if (this.#scrollLocked) return;
 
-    this.#originalBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    acquireScrollLock(this);
     this.#scrollLocked = true;
   }
 
   #unlockBodyScroll() {
     if (!this.#scrollLocked) return;
 
-    document.body.style.overflow = this.#originalBodyOverflow;
+    releaseScrollLock(this);
     this.#scrollLocked = false;
   }
 
@@ -351,6 +354,7 @@ export default class SidebarController extends Controller {
 
   #closeDialog() {
     if (this.dialogTarget.open) this.dialogTarget.close();
+    unregisterModal(this.dialogTarget);
 
     this.dialogTarget.removeAttribute("aria-label");
     this.dialogTarget.removeAttribute("aria-labelledby");

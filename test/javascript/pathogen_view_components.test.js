@@ -4,6 +4,7 @@ import {
   AvatarController,
   CopyableValueController,
   DataGridController,
+  DialogController,
   DisclosureController,
   registerPathogenControllers,
   SidebarController,
@@ -29,6 +30,7 @@ describe("pathogen_view_components entrypoint", () => {
     expect(ToolbarController).toBeTypeOf("function");
     expect(AvatarController).toBeTypeOf("function");
     expect(CopyableValueController).toBeTypeOf("function");
+    expect(DialogController).toBeTypeOf("function");
   });
 
   it("registers all controllers under their Pathogen identifiers", () => {
@@ -45,6 +47,7 @@ describe("pathogen_view_components entrypoint", () => {
       ["pathogen--toolbar", ToolbarController],
       ["pathogen--avatar", AvatarController],
       ["pathogen--copyable-value", CopyableValueController],
+      ["pathogen--dialog", DialogController],
     ]);
   });
 
@@ -54,7 +57,7 @@ describe("pathogen_view_components entrypoint", () => {
 
     registerPathogenControllers(createApplication());
 
-    expect(debug).toHaveBeenCalledWith("[pathogen] Registered 8 Stimulus controllers");
+    expect(debug).toHaveBeenCalledWith("[pathogen] Registered 9 Stimulus controllers");
   });
 
   it("stays silent outside of development", () => {
