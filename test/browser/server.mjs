@@ -1,33 +1,45 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { pathogenBuildOptions } from "../../scripts/pathogen-esbuild-options.mjs";
 
-const directory = mkdtempSync(join(tmpdir(), "pathogen-browser-"));
-process.on("exit", () => rmSync(directory, { recursive: true, force: true }));
-process.on("SIGTERM", () => process.exit(0));
-execFileSync("bundle", ["exec", "ruby", "test/browser/render.rb", join(directory, "index.html")], { stdio: "inherit" });
-await build({
-  entryPoints: ["test/browser/entry.js"],
-  bundle: true,
-  format: "iife",
-  nodePaths: [resolve("app/assets/javascripts")],
-  define: { "import.meta.env.DEV": "false" },
-  outfile: join(directory, "fixture.js"),
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const { stdout: html } = await promisify(execFile)("bundle", ["exec", "ruby", "test/browser/render_fixture.rb"], {
+  cwd: root,
+  maxBuffer: 8 * 1024 * 1024,
 });
-const require = createRequire(import.meta.url);
-const files = new Map([
-  ["/", [join(directory, "index.html"), "text/html"]],
-  ["/fixture.js", [join(directory, "fixture.js"), "text/javascript"]],
-  ["/pathogen.css", ["app/assets/stylesheets/pathogen_view_components.css", "text/css"]],
-  ["/axe.js", [require.resolve("axe-core/axe.min.js"), "text/javascript"]],
+const { stdout: autoOpenHtml } = await promisify(execFile)(
+  "bundle",
+  ["exec", "ruby", "test/browser/render_fixture.rb", "--auto-open"],
+  { cwd: root, maxBuffer: 8 * 1024 * 1024 },
+);
+const javascript = await build({
+  ...pathogenBuildOptions({ pathogenRoot: root, hostRoot: root, production: true }),
+  entryPoints: ["test/browser/host.js"],
+  write: false,
+});
+const stylesheet = await readFile(
+  new URL("../../app/assets/stylesheets/pathogen_view_components.css", import.meta.url),
+);
+const assets = new Map([
+  ["/", { type: "text/html; charset=utf-8", body: html }],
+  ["/auto-open", { type: "text/html; charset=utf-8", body: autoOpenHtml }],
+  ["/host.js", { type: "text/javascript; charset=utf-8", body: javascript.outputFiles[0].contents }],
+  ["/pathogen.css", { type: "text/css; charset=utf-8", body: stylesheet }],
 ]);
-createServer((request, response) => {
-  const file = files.get(request.url);
-  if (!file) return response.writeHead(404).end();
-  response.writeHead(200, { "Content-Type": file[1], "Cache-Control": "no-store" });
-  response.end(readFileSync(file[0]));
-}).listen(4179, "127.0.0.1");
+
+const server = createServer((request, response) => {
+  const asset = assets.get(new URL(request.url, "http://127.0.0.1").pathname);
+  if (!asset) {
+    response.writeHead(404);
+    response.end("Not found");
+    return;
+  }
+  response.writeHead(200, { "Content-Type": asset.type, "Cache-Control": "no-store" });
+  response.end(asset.body);
+});
+server.listen(4174, "127.0.0.1");
+for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => server.close());
