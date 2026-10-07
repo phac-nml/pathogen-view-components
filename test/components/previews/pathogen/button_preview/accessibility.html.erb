@@ -55,15 +55,15 @@
             ["folder", "Projects"],
             ["play", "Workflows"],
             ["gear", "Settings"]
-          ].each do |icon_name, label| %>
+          ].each do |icon_name, label_text| %>
             <%= render Pathogen::Button.new(
               icon_only: true,
               size: :small,
               tone: :neutral,
               emphasis: :ghost,
-              text: label
+              text: label_text
             ) do |button| %>
-              <% button.with_tooltip(text: label, placement: :right, describe: false) %>
+              <% button.with_tooltip(text: label_text, placement: :right, describe: false) %>
 
               <% button.with_leading_visual do %>
                 <%= icon(icon_name, class: "size-4 text-(--pvc-color-text-muted)") %>
