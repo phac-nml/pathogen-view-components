@@ -107,7 +107,7 @@ module Pathogen
         html = builder.check_box(:active)
 
         assert_includes html, 'name="sample[active]"'
-        assert_includes html, 'focus-visible:outline-[var(--pvc-color-focus)]'
+        assert_includes html, 'focus-visible:outline-(--pvc-color-focus)'
       end
 
       test 'checkbox tag styling uses design-contract focus outline classes' do
