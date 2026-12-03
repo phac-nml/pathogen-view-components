@@ -32,6 +32,7 @@ function makePresenter({ withRefresh = true } = {}) {
 describe("PaginationStatusPresenter", () => {
   afterEach(() => {
     document.body.innerHTML = "";
+    document.documentElement.removeAttribute("lang");
   });
 
   it("returns false when no status region is provided", () => {
@@ -132,5 +133,41 @@ describe("PaginationStatusPresenter", () => {
     const { presenter } = makePresenter();
 
     expect(presenter.message("rangeTotalText", { start: 1 })).toBe("Rows 1- of ");
+  });
+
+  it("picks the plural form for the count", () => {
+    const { presenter, status } = makePresenter();
+    status.dataset.loadedTextOne = "%{count} row loaded";
+    status.dataset.loadedTextOther = "%{count} rows loaded";
+
+    expect(presenter.message("loadedText", { count: 1 })).toBe("1 row loaded");
+    expect(presenter.message("loadedText", { count: 2 })).toBe("2 rows loaded");
+  });
+
+  it("follows the page language's plural rules and number format", () => {
+    document.documentElement.lang = "fr";
+    const { presenter, status } = makePresenter();
+    status.dataset.loadedTextOne = "%{count} ligne chargée";
+    status.dataset.loadedTextOther = "%{count} lignes chargées";
+
+    expect(presenter.message("loadedText", { count: 0 })).toBe("0 ligne chargée");
+    expect(presenter.message("loadedText", { count: 200000 })).toBe(
+      `${new Intl.NumberFormat("fr").format(200000)} lignes chargées`,
+    );
+  });
+
+  it("groups digits in counts and row positions", () => {
+    document.documentElement.lang = "en";
+    const { presenter, position } = makePresenter();
+
+    presenter.updatePosition({ start: 199981, end: 200000, count: 200000, total: 245310 });
+
+    expect(position.textContent).toBe("Rows 199,981-200,000 of 245,310");
+  });
+
+  it("falls back to the single template when no plural forms are given", () => {
+    const { presenter } = makePresenter();
+
+    expect(presenter.message("loadedText", { count: 1 })).toBe("1 rows loaded");
   });
 });
