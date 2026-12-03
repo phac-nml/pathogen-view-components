@@ -215,3 +215,26 @@ describe("virtual roving tabindex", () => {
     expect(document.querySelectorAll('[role="grid"] button:not([tabindex="-1"])')).toHaveLength(0);
   });
 });
+
+describe("cursor edge navigation while the next batch fails", () => {
+  it("PageDown reaches the last loaded row and does not re-request on every press", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    await start({ mode: "cursor", count: 4, cursor: "c4" });
+    cellAt(1).focus();
+    key(cellAt(1), "ArrowDown");
+    key(cellAt(2), "ArrowDown");
+    expect(activeRow()).toBe(3);
+
+    key(cellAt(3), "PageDown");
+    expect(activeRow()).toBe(4);
+    await vi.waitFor(() => expect(target("paginationRetry").hidden).toBe(false));
+    const requests = fetch.mock.calls.length;
+    expect(activeRow()).toBe(4);
+
+    key(cellAt(4), "PageDown");
+    key(cellAt(4), "ArrowDown");
+    await settle(30);
+    expect(activeRow()).toBe(4);
+    expect(fetch).toHaveBeenCalledTimes(requests);
+  });
+});
