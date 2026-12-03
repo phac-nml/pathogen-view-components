@@ -5,7 +5,7 @@
 // descendant. Escape returns focus to the cell. Tab cycles between multiple
 // interactive elements within the cell while in widget mode.
 
-const INTERACTIVE_SELECTOR = 'a[href], button, input:not([type="hidden"]), select, textarea';
+export const INTERACTIVE_SELECTOR = 'a[href], button, input:not([type="hidden"]), select, textarea';
 const WIDGET_NEXT_KEYS = new Set(["ArrowRight", "ArrowDown"]);
 const WIDGET_PREVIOUS_KEYS = new Set(["ArrowLeft", "ArrowUp"]);
 const ARROW_CONSUMING_INPUT_TYPES = new Set([
