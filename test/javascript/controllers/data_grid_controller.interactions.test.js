@@ -101,6 +101,30 @@ describe("data_grid_controller focusin and click handling", () => {
     expect(document.activeElement).toBe(cell);
   });
 
+  it("lets a label in a cell toggle its checkbox", async () => {
+    await start(tableGrid());
+    const cell = cellAt(1, 0);
+    cell.innerHTML = '<label><input type="checkbox" tabindex="-1"><span>Select Alpha</span></label>';
+    const checkbox = cell.querySelector("input");
+
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    cell.querySelector("span").dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(checkbox.checked).toBe(true);
+  });
+
+  it("lets a summary in a cell open its details", async () => {
+    await start(tableGrid());
+    const cell = cellAt(1, 0);
+    cell.innerHTML = "<details><summary>More</summary><p>Hidden</p></details>";
+
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    cell.querySelector("summary").dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it("enters widget mode on click of an interactive descendant", async () => {
     await start(tableGrid());
     const cell = cellAt(1, 1);
