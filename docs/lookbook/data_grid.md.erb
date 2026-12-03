@@ -16,6 +16,8 @@ then scroll together, leaving the full viewport available for data. Column heade
 remain sticky during vertical scrolling. Pinning returns when the grid widens.
 This applies to regular and virtual grids, including changes caused by a sidebar.
 Keyboard navigation and column virtualization follow the same responsive state.
+A virtual grid also releases pinning while its pinned columns would fill more than
+half of its width, so the remaining columns keep room to scroll.
 
 ## Counted offset pages
 
