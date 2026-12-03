@@ -219,6 +219,17 @@ export class PaginatedRowSource {
     return this.#cache.needsPage(page, this.#pageSize, this.#totalRows);
   }
 
+  #coversPage(rows, page) {
+    const start = (page - 1) * this.#pageSize;
+    const end = Math.min(start + this.#pageSize, this.#totalRows);
+    if (rows.size !== end - start) return false;
+
+    for (let index = start; index < end; index += 1) {
+      if (!rows.has(index)) return false;
+    }
+    return true;
+  }
+
   async #requestPage(page, signal) {
     const requestUrl = buildRowsUrl({
       url: this.#url,
@@ -232,6 +243,11 @@ export class PaginatedRowSource {
       if (signal?.aborted) return { rows: new Map(), aborted: true };
 
       const rows = this.#parseRows(payload);
+      if (!this.#coversPage(rows, page)) {
+        // A shrunken result, a clamped limit or a mismatched page size. The
+        // missing rows would otherwise stay as loading placeholders forever.
+        throw rowsError("The page response no longer matches this grid.", true);
+      }
       const cacheChanged = this.#cache.storeRows(rows, this.#retainedRowIndex());
 
       return { rows, aborted: false, cacheChanged };
