@@ -9,6 +9,9 @@ export class PaginatedVirtualRows {
   #source;
   #cursorMode;
   #placeholderTemplate;
+  // One placeholder per uncached row index, so each render frame reuses the
+  // element already in the viewport instead of cloning a full row again.
+  #placeholders = new Map();
   #fetchAbort = new AbortController();
   // Offset pages, so a request the user scrolled away from can be cancelled.
   #pageAborts = new Map();
@@ -91,11 +94,25 @@ export class PaginatedVirtualRows {
   }
 
   rowAt(globalIndex) {
-    return this.#source.getRow(globalIndex) || this.#createPlaceholderRow(globalIndex);
+    const row = this.#source.getRow(globalIndex);
+    if (row) {
+      this.#placeholders.delete(globalIndex);
+      return row;
+    }
+
+    let placeholder = this.#placeholders.get(globalIndex);
+    if (!placeholder) {
+      placeholder = this.#createPlaceholderRow(globalIndex);
+      this.#placeholders.set(globalIndex, placeholder);
+    }
+    return placeholder;
   }
 
   afterRender(startIndex, endIndex, bufferRows) {
     this.#renderedRange = { startIndex, endIndex, bufferRows };
+    this.#placeholders.forEach((_, index) => {
+      if (index < startIndex - bufferRows || index >= endIndex + bufferRows) this.#placeholders.delete(index);
+    });
     if (this.#evictRows()) this.#onCacheChanged();
   }
 
