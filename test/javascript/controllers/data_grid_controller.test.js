@@ -2221,7 +2221,7 @@ describe("data_grid_controller (virtual mode)", () => {
           rows: [
             {
               index: rowIndex,
-              html: `<div role="row" data-pvc-data-grid-global-row-index="${rowIndex}" style="height:40px"><div role="gridcell" tabindex="-1" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-row-index="${page}" data-pathogen--data-grid-column-index="0">Row ${page}</div></div>`,
+              html: `<div role="row" aria-rowindex="${rowIndex + 2}" data-pvc-data-grid-global-row-index="${rowIndex}" style="height:40px"><div role="gridcell" tabindex="-1" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-row-index="${page}" data-pathogen--data-grid-column-index="0">Row ${page}</div></div>`,
             },
           ],
         }),
