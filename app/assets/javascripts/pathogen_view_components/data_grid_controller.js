@@ -39,6 +39,7 @@ const NAVIGATION_KEYS = new Set([
   "PageUp",
 ]);
 
+const NATIVE_CLICK_SELECTOR = 'label, summary, [contenteditable]:not([contenteditable="false"])';
 const ENTER_WIDGET_MODE_KEYS = new Set(["Enter", "F2"]);
 const GRID_EDGE_SHORTCUT_KEYS = new Set(["Home", "End"]);
 
@@ -134,8 +135,9 @@ export default class extends Controller {
       return;
     }
 
-    // Prevent default to avoid text-selection flicker when clicking to focus a plain cell.
-    event.preventDefault();
+    // Prevent default to avoid text-selection flicker when clicking to focus a
+    // plain cell. Labels, summaries and editable regions act on click itself.
+    if (!event.target.closest(NATIVE_CLICK_SELECTOR)) event.preventDefault();
     this.#focusCell(cell);
   }
 
