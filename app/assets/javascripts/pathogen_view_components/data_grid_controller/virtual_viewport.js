@@ -161,9 +161,6 @@ export class VirtualViewport {
       });
       this.#rowSource = this.#pagination;
       this.#cells = null;
-      if (config.rowOffset > 0 && rows.length > 0 && this.#scroll && this.#scroll.scrollTop === 0) {
-        this.#scroll.scrollTop = config.rowOffset * this.#rowHeight;
-      }
     } else {
       this.#rows = rows;
       this.#rowSource = { totalRows: rows.length, rowAt: (index) => rows[index] };
@@ -171,6 +168,10 @@ export class VirtualViewport {
 
     this.#resizeSpacer();
     this.#updateRowCount();
+    // The browser clamps scrollTop to the scroll range, so size it first.
+    if (this.#pagination && config.rowOffset > 0 && rows.length > 0 && this.#scroll?.scrollTop === 0) {
+      this.#scroll.scrollTop = config.rowOffset * this.#rowHeight;
+    }
     this.#onCellsChanged();
     rows.forEach((row) => row.remove());
     this.render();
