@@ -18,7 +18,7 @@ describe("parseRows", () => {
       rows: [
         {
           index: 0,
-          html: `<div role="row"><div role="gridcell" tabindex="0" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-active="true"><button type="button">Edit</button><a href="/s/1">View</a><span tabindex="0">Custom</span></div></div>`,
+          html: `<div role="row" aria-rowindex="2" data-pvc-data-grid-global-row-index="0"><div role="gridcell" tabindex="0" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-active="true"><button type="button">Edit</button><a href="/s/1">View</a><span tabindex="0">Custom</span></div></div>`,
         },
       ],
     });
@@ -37,16 +37,48 @@ describe("parseRows", () => {
     expect(parseRows({ rows: [{ index: 1, html: "   " }] }).size).toBe(0);
   });
 
+  const indexedRow = (index, text = `Row ${index + 1}`) =>
+    `<div role="row" aria-rowindex="${index + 2}" data-pvc-data-grid-global-row-index="${index}">${text}</div>`;
+
   it("skips entries that do not parse into a row element", () => {
     const rows = parseRows({
       rows: [
-        { index: 0, html: '<div role="row">A</div>' },
+        { index: 0, html: indexedRow(0) },
         { index: 1, html: "<span>not a row</span>" },
       ],
     });
 
     expect(rows.size).toBe(1);
     expect(rows.get(0)?.getAttribute("role")).toBe("row");
+  });
+
+  it("keeps each later row at its own index when an earlier entry is malformed", () => {
+    const rows = parseRows({
+      rows: [
+        { index: 0, html: "<span>not a row</span>" },
+        { index: 1, html: indexedRow(1, "Sample 2") },
+        { index: 2, html: indexedRow(2, "Sample 3") + indexedRow(3, "Sample 4") },
+        { index: 3, html: indexedRow(3, "Sample 4") },
+      ],
+    });
+
+    expect([...rows.keys()]).toEqual([1, 3]);
+    expect(rows.get(1).textContent).toBe("Sample 2");
+    expect(rows.get(3).textContent).toBe("Sample 4");
+  });
+
+  it("skips a row whose own index attributes disagree with its entry", () => {
+    const rows = parseRows({
+      rows: [
+        { index: 4, html: indexedRow(5) },
+        { index: 6, html: indexedRow(6).replace('aria-rowindex="8"', 'aria-rowindex="3"') },
+        { index: "7", html: indexedRow(7) },
+        { index: 8, html: indexedRow(8) },
+      ],
+    });
+
+    expect([...rows.keys()]).toEqual([8]);
+    expect(rows.get(8).ownerDocument).toBe(document);
   });
 });
 
@@ -142,7 +174,7 @@ describe("PaginatedRowSource.fetchPage error handling", () => {
 describe("PaginatedRowSource page coverage", () => {
   const row = (index) => ({
     index,
-    html: `<div role="row" data-pvc-data-grid-global-row-index="${index}">R${index}</div>`,
+    html: `<div role="row" aria-rowindex="${index + 2}" data-pvc-data-grid-global-row-index="${index}">R${index}</div>`,
   });
   const sourceReturning = (rows) =>
     makeSource({ pageSize: 4, totalRows: 10, fetchFn: async () => ({ ok: true, json: async () => ({ rows }) }) });

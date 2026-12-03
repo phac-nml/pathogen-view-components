@@ -107,16 +107,12 @@ export class CursorRowSource {
     const next = payload.next_cursor;
     const validCursor = next === null || (typeof next === "string" && next.length > 0 && next !== cursor);
     const entries = payload.rows;
+    // parseRows keeps only rows whose attributes match their entry's index.
     const validRows =
       Array.isArray(entries) &&
       entries.length === rows.size &&
       rows.size <= this.pageSize &&
-      entries.every(
-        (entry, index) =>
-          entry.index === start + index &&
-          rows.get(entry.index)?.dataset.pvcDataGridGlobalRowIndex === String(entry.index) &&
-          rows.get(entry.index)?.getAttribute("aria-rowindex") === String(entry.index + 2),
-      );
+      entries.every((entry, index) => entry.index === start + index);
     if (
       !validCursor ||
       !validRows ||
