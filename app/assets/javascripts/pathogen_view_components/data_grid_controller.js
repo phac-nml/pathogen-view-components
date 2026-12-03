@@ -4,6 +4,7 @@ import {
   columnIndexOf,
   firstDataCell,
   nextCellForKey,
+  nextVirtualCoordinate,
   rowIndexOf,
 } from "pathogen_view_components/data_grid_controller/navigation";
 
@@ -144,7 +145,9 @@ export default class extends Controller {
     const targetCell = this.#resolveCell(event.target);
     if (!targetCell) return;
 
-    const activeCell = this.#activeCell();
+    // A virtual grid's keydown target is the focused cell; resolving it through
+    // the cell index would rebuild an index of every cached cell per key press.
+    const activeCell = this.#isVirtual() ? targetCell : this.#activeCell();
     if (!activeCell) return;
 
     if (event.defaultPrevented) return;
@@ -171,12 +174,26 @@ export default class extends Controller {
 
     if (this.#navigateCursorBoundary(event, activeCell)) return;
 
-    const map = this.#navigationCellMap();
-    const nextCell = this.#absoluteVirtualEdgeCell(event) || nextCellForKey(activeCell, event, map, this.#pageSize());
-    if (!nextCell) return;
+    if (this.#isVirtual()) {
+      const next = nextVirtualCoordinate({
+        rowIndex: rowIndexOf(activeCell),
+        columnIndex: columnIndexOf(activeCell),
+        event,
+        totalRows: this.#virtualViewport.totalRows,
+        lastColumnIndex: this.#virtualViewport.lastColumnIndex,
+        pageSize: this.#pageSize(),
+      });
+      if (!next) return;
 
-    event.preventDefault();
-    this.#focusCell(nextCell);
+      event.preventDefault();
+      this.#focusCoordinate(next.rowIndex, next.columnIndex);
+    } else {
+      const nextCell = nextCellForKey(activeCell, event, this.#navigationCellMap(), this.#pageSize());
+      if (!nextCell) return;
+
+      event.preventDefault();
+      this.#focusCell(nextCell);
+    }
 
     if ((event.ctrlKey || event.metaKey) && event.key === "Home" && this.hasScrollContainerTarget) {
       if (this.#virtualViewport) {
@@ -244,62 +261,40 @@ export default class extends Controller {
     return this.hasCellTarget ? [...this.cellTargets] : [];
   }
 
-  #absoluteVirtualEdgeCell(event) {
-    if (!this.#isVirtual() || !(event.ctrlKey || event.metaKey) || event.key !== "End") return null;
-    /* v8 ignore next -- defensive: virtual mode always has a viewport with at least one row here */
-    if (!this.#virtualViewport || this.#virtualViewport.totalRows < 1) return null;
-
-    const rowIndex = this.#virtualViewport.totalRows;
-    const columnIndex = this.#lastColumnIndex();
-    /* v8 ignore next -- defensive: a virtual grid always exposes at least one column */
-    if (columnIndex < 0) return null;
-
-    this.#virtualViewport.ensureVisible(rowIndex - 1, columnIndex);
-
-    /* v8 ignore next 5 -- defensive: ensureVisible renders the requested edge cell before this lookup */
-    return (
-      this.viewportTarget.querySelector(
-        `${CELL_SELECTOR}[data-pathogen--data-grid-row-index="${rowIndex}"][data-pathogen--data-grid-column-index="${columnIndex}"]`,
-      ) || this.#cellByCoordinate(rowIndex, columnIndex)
-    );
-  }
-
-  #lastColumnIndex() {
-    /* v8 ignore start -- defensive: only reached from the virtual edge-cell path; the non-virtual fallback is unused */
-    if (this.#virtualViewport) return this.#virtualViewport.lastColumnIndex;
-    const ariaColumnCount = Number.parseInt(this.gridTarget?.getAttribute("aria-colcount") || "", 10);
-    return Number.isFinite(ariaColumnCount) && ariaColumnCount > 0 ? ariaColumnCount - 1 : -1;
-    /* v8 ignore stop */
-  }
-
   #focusCell(cell) {
     const rowIndex = rowIndexOf(cell);
     const columnIndex = columnIndexOf(cell);
-
-    if (rowIndex !== null && columnIndex !== null) {
-      this.#pendingFocusCoordinate = { rowIndex, columnIndex };
+    if (rowIndex === null || columnIndex === null) {
+      this.#activateCell(cell);
+      return;
     }
 
-    if (this.#isVirtual()) {
-      /* v8 ignore next -- defensive: navigation always targets a cell with a numeric row index */
-      const virtualRowIndex = rowIndex === null ? null : rowIndex - 1;
-      this.#virtualViewport?.ensureVisible(virtualRowIndex, columnIndex);
-    }
+    this.#focusCoordinate(rowIndex, columnIndex);
+  }
 
-    const targetCell =
-      rowIndex !== null && columnIndex !== null ? this.#resolveConnectedCellByCoordinate(rowIndex, columnIndex) : cell;
+  // Focuses a logical cell, rendering it first. When its row is not loaded yet
+  // the coordinate stays pending and #restorePendingFocus completes the move.
+  #focusCoordinate(rowIndex, columnIndex) {
+    this.#pendingFocusCoordinate = { rowIndex, columnIndex };
+    this.#virtualViewport?.ensureVisible(rowIndex - 1, columnIndex);
 
-    /* v8 ignore next -- defensive: the resolved coordinate cell is connected when navigation reaches it */
+    const targetCell = this.#resolveConnectedCellByCoordinate(rowIndex, columnIndex);
+
+    // Cursor rows still loading keep the coordinate pending; focus moves when they arrive.
     if (
       !targetCell?.isConnected ||
       (this.#virtualViewport?.cursorMode && targetCell.closest('[role="row"][aria-busy="true"]'))
     )
       return;
 
+    this.#activateCell(targetCell);
+  }
+
+  #activateCell(cell) {
     this.#pendingFocusCoordinate = null;
-    this.#setActiveCell(targetCell);
-    targetCell.focus({ preventScroll: true });
-    this.#scrollCellIntoView(targetCell);
+    this.#setActiveCell(cell);
+    cell.focus({ preventScroll: true });
+    this.#scrollCellIntoView(cell);
   }
 
   #scrollCellIntoView(cell) {

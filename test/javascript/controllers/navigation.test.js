@@ -12,6 +12,7 @@ import {
   nextHorizontalCell,
   nextRowWithCells,
   nextVerticalCell,
+  nextVirtualCoordinate,
   pageCell,
   rowIndexOf,
 } from "pathogen_view_components/data_grid_controller/navigation";
@@ -221,5 +222,63 @@ describe("data_grid_controller/navigation full coverage", () => {
     badCell.setAttribute("data-pathogen--data-grid-row-index", "abc");
     badCell.setAttribute("data-pathogen--data-grid-column-index", "abc");
     expect(nextCellForKey(badCell, { key: "ArrowRight" }, map, 2)).toBeNull();
+  });
+});
+
+describe("nextVirtualCoordinate", () => {
+  const move = (
+    key,
+    { rowIndex = 5, columnIndex = 2, ctrlKey = false, metaKey = false, totalRows = 1000, pageSize = 10 } = {},
+  ) =>
+    nextVirtualCoordinate({
+      rowIndex,
+      columnIndex,
+      event: { key, ctrlKey, metaKey },
+      totalRows,
+      lastColumnIndex: 4,
+      pageSize,
+    });
+  const at = (rowIndex, columnIndex) => ({ rowIndex, columnIndex });
+
+  it("moves by one cell from the logical position, independent of what is cached", () => {
+    expect(move("ArrowRight")).toEqual(at(5, 3));
+    expect(move("ArrowLeft")).toEqual(at(5, 1));
+    expect(move("ArrowDown")).toEqual(at(6, 2));
+    expect(move("ArrowUp")).toEqual(at(4, 2));
+  });
+
+  it("stops at every edge instead of skipping", () => {
+    expect(move("ArrowRight", { columnIndex: 4 })).toBeNull();
+    expect(move("ArrowLeft", { columnIndex: 0 })).toBeNull();
+    expect(move("ArrowDown", { rowIndex: 1000 })).toBeNull();
+    expect(move("ArrowUp", { rowIndex: 0 })).toBeNull();
+    expect(move("ArrowUp", { rowIndex: 1 })).toEqual(at(0, 2));
+  });
+
+  it("moves to row edges with Home and End", () => {
+    expect(move("Home")).toEqual(at(5, 0));
+    expect(move("End")).toEqual(at(5, 4));
+  });
+
+  it("moves to grid edges with Ctrl or Command plus Home and End", () => {
+    expect(move("Home", { ctrlKey: true })).toEqual(at(0, 0));
+    expect(move("End", { metaKey: true })).toEqual(at(1000, 4));
+    expect(move("End", { ctrlKey: true, totalRows: 0 })).toBeNull();
+  });
+
+  it("pages by the page size and clamps to the data rows", () => {
+    expect(move("PageDown")).toEqual(at(15, 2));
+    expect(move("PageDown", { rowIndex: 995 })).toEqual(at(1000, 2));
+    expect(move("PageDown", { rowIndex: 0 })).toEqual(at(11, 2));
+    expect(move("PageDown", { totalRows: 0, rowIndex: 0 })).toBeNull();
+    expect(move("PageUp")).toEqual(at(1, 2));
+    expect(move("PageUp", { rowIndex: 50 })).toEqual(at(40, 2));
+    expect(move("PageUp", { rowIndex: 0 })).toBeNull();
+  });
+
+  it("treats an invalid page size as one row and ignores other keys", () => {
+    expect(move("PageDown", { pageSize: 0 })).toEqual(at(6, 2));
+    expect(move("PageDown", { pageSize: Number.NaN })).toEqual(at(6, 2));
+    expect(move("Escape")).toBeNull();
   });
 });
