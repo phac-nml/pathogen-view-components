@@ -80,8 +80,11 @@ export class VirtualViewport {
   get totalRows() {
     return this.#rowSource?.totalRows ?? 0;
   }
+  // A supplied total describes the result when it was counted; rows added
+  // since can load past it, so it never reports fewer than the loaded rows.
   get totalCount() {
-    return this.hasMore ? this.#knownTotal : this.totalRows;
+    if (!this.hasMore) return this.totalRows;
+    return this.#knownTotal === null ? null : Math.max(this.#knownTotal, this.totalRows);
   }
   get cursorMode() {
     return this.#pagination?.cursorMode === true;
