@@ -26,6 +26,7 @@ export class VirtualViewport {
   #syncScrollAffordance;
   #paginationOptions;
   #onPositionChanged;
+  #headerHeight = 0;
   #pagination = null;
   #rows = null;
   #initialCursorRows = null;
@@ -129,6 +130,7 @@ export class VirtualViewport {
     if (config.mode === "cursor") this.#initialCursorRows = rows.map((row) => row.cloneNode(true));
     this.#readColumns();
     this.#rowHeight = measureRowHeight(this.#viewport) || this.#rowHeight;
+    this.#measureHeader();
 
     if (config.rowsUrl && (config.mode === "cursor" || config.totalRows > 0)) {
       this.#pagination = new PaginatedVirtualRows({
@@ -202,6 +204,7 @@ export class VirtualViewport {
     this.#resizeTimer = setTimeout(() => {
       this.#resizeTimer = null;
       this.#rowHeight = measureRowHeight(this.#viewport) || this.#rowHeight;
+      this.#measureHeader();
       this.#resizeSpacer();
       this.#range = EMPTY_RANGE;
       this.#syncScrollAffordance();
@@ -243,6 +246,10 @@ export class VirtualViewport {
   }
 
   render() {
+    // Read layout before this frame's writes so the reads share one layout.
+    this.#syncScrollAffordance();
+    const scrollTop = this.#scroll?.scrollTop || 0;
+    const height = this.#scroll?.clientHeight || window.innerHeight;
     renderVirtualWindow({
       rowSource: this.#rowSource,
       rowHeight: this.#rowHeight,
@@ -262,7 +269,7 @@ export class VirtualViewport {
       ...this.#focus,
     });
     this.#focus.restorePendingFocus();
-    this.#updatePosition();
+    this.#updatePosition(scrollTop, height);
     if (this.#fetchAfterRender) {
       this.#fetchAfterRender = false;
       this.fetchVisiblePages();
@@ -349,11 +356,9 @@ export class VirtualViewport {
     }
   }
 
-  #updatePosition() {
-    const start = Math.min(this.totalRows, Math.floor((this.#scroll?.scrollTop || 0) / this.#rowHeight) + 1);
-    const height = this.#scroll?.clientHeight || window.innerHeight;
-    const headerHeight = this.#headerRow()?.offsetHeight || 0;
-    const end = Math.max(start, Math.ceil(((this.#scroll?.scrollTop || 0) + height - headerHeight) / this.#rowHeight));
+  #updatePosition(scrollTop, height) {
+    const start = Math.min(this.totalRows, Math.floor(scrollTop / this.#rowHeight) + 1);
+    const end = Math.max(start, Math.ceil((scrollTop + height - this.#headerHeight) / this.#rowHeight));
     this.#onPositionChanged({
       start,
       end: Math.min(this.totalRows, end),
@@ -365,6 +370,10 @@ export class VirtualViewport {
   #resizeSpacer() {
     const spacer = this.#viewport.querySelector(".pvc-data-grid__spacer");
     if (spacer) spacer.style.height = `${this.totalRows * this.#rowHeight}px`;
+  }
+
+  #measureHeader() {
+    this.#headerHeight = this.#headerRow()?.offsetHeight || 0;
   }
 
   #headerRow() {

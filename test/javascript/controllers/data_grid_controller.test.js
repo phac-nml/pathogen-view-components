@@ -167,6 +167,24 @@ describe("data_grid_controller", () => {
     expect(gridRoot.dataset.pvcDataGridScrollPosition).toBe("end");
   });
 
+  it("clears the overflow affordance once the grid fits its container", () => {
+    const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
+    const scrollContainer = document.querySelector('[data-pathogen--data-grid-target="scrollContainer"]');
+    const scrollHint = document.querySelector('[data-pathogen--data-grid-target="scrollHint"]');
+    let clientWidth = 200;
+    Object.defineProperty(scrollContainer, "clientWidth", { configurable: true, get: () => clientWidth });
+    Object.defineProperty(scrollContainer, "scrollWidth", { configurable: true, value: 420 });
+    scrollContainer.dispatchEvent(new Event("scroll"));
+    expect(scrollHint.hidden).toBe(false);
+
+    clientWidth = 420;
+    window.dispatchEvent(new Event("resize"));
+
+    expect(gridRoot.dataset.pvcDataGridOverflowing).toBeUndefined();
+    expect(gridRoot.dataset.pvcDataGridScrollPosition).toBeUndefined();
+    expect(scrollHint.hidden).toBe(true);
+  });
+
   it("keeps focus on the cell during grid navigation until widget mode is entered", () => {
     const firstCell = document.querySelector('[data-pathogen--data-grid-column-index="0"]');
     const interactiveCell = document.querySelector('[data-pathogen--data-grid-column-index="1"]');
