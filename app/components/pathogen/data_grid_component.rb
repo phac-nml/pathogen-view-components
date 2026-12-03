@@ -375,12 +375,13 @@ module Pathogen
     def body_cell_payload(column:, row:, column_index:, active:)
       rendered_value = column.render_value(row, column_index)
 
+      payload = interactive_cell_payload(rendered_value, active:)
+
       # Declarative opt-in: consumer signals the cell contains interactive elements.
       # The cell itself owns tabindex="0" as the roving tabindex entry point; the
       # controller transfers focus to interactive descendants on Enter/F2 (widget mode).
-      return { content: rendered_value, focus_on_cell: active, interactive: true } if column.interactive?
-
-      interactive_cell_payload(rendered_value, active:)
+      # Descendants still take tabindex="-1" so the grid keeps a single tab stop.
+      column.interactive? ? payload.merge(interactive: true) : payload
     end
 
     def header_cell_payload(column:)

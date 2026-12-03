@@ -551,6 +551,10 @@ export default class extends Controller {
     this.gridTarget.setAttribute("aria-busy", "true");
     if (this.hasVirtualStatusTarget && loadingText) this.virtualStatusTarget.textContent = loadingText;
 
+    // Remember the server-rendered tab stop. Its row can be detached when the
+    // next cell is promoted, so the connected-cells sweep would miss it.
+    this.#lastActiveCell = this.viewportTarget.querySelector(FOCUSABLE_CELL_SELECTOR);
+
     this.#paginationCoordinator = new PaginationCoordinator({
       /* v8 ignore next -- defensive: virtual mode only initializes when the grid target exists */
       grid: this.hasGridTarget ? this.gridTarget : null,

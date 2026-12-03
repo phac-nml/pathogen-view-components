@@ -3,8 +3,21 @@ import {
   pagesForRowRange,
   pagesForRowRangeWithPrefetch,
 } from "pathogen_view_components/data_grid_controller/page_cache";
+import { INTERACTIVE_SELECTOR } from "pathogen_view_components/data_grid_controller/widget_mode";
 
 const ROW_SELECTOR = '[role="row"]';
+const ACTIVE_ATTRIBUTE = "data-pathogen--data-grid-active";
+const TAB_STOP_SELECTOR = `[role="gridcell"], [role="rowheader"], [tabindex], ${INTERACTIVE_SELECTOR}`;
+
+// The controller owns the grid's single tab stop. A fragment may arrive marked
+// active (for example when the endpoint's grid has its own first row), so every
+// cell and widget starts out of the tab order.
+function deactivate(container) {
+  container.querySelectorAll(`[${ACTIVE_ATTRIBUTE}]`).forEach((cell) => cell.removeAttribute(ACTIVE_ATTRIBUTE));
+  container.querySelectorAll(TAB_STOP_SELECTOR).forEach((element) => {
+    element.tabIndex = -1;
+  });
+}
 const DEFAULT_PREFETCH_PAGES = 2;
 
 /**
@@ -27,6 +40,7 @@ export function parseRows(payload) {
 
   const container = document.createElement("div");
   container.innerHTML = entries.map((entry) => entry.html).join("");
+  deactivate(container);
   const parsedRows = container.querySelectorAll(ROW_SELECTOR);
 
   entries.forEach((entry, index) => {

@@ -13,6 +13,24 @@ const makeSource = (overrides = {}) =>
   });
 
 describe("parseRows", () => {
+  it("parses fragments as inactive so the grid keeps one tab stop", () => {
+    const rows = parseRows({
+      rows: [
+        {
+          index: 0,
+          html: `<div role="row"><div role="gridcell" tabindex="0" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-active="true"><button type="button">Edit</button><a href="/s/1">View</a><span tabindex="0">Custom</span></div></div>`,
+        },
+      ],
+    });
+    const row = rows.get(0);
+
+    expect(row.querySelector('[role="gridcell"]').getAttribute("tabindex")).toBe("-1");
+    expect(row.querySelector("[data-pathogen--data-grid-active]")).toBeNull();
+    expect(row.querySelector("button").getAttribute("tabindex")).toBe("-1");
+    expect(row.querySelector("a").getAttribute("tabindex")).toBe("-1");
+    expect(row.querySelector("span").getAttribute("tabindex")).toBe("-1");
+  });
+
   it("returns an empty map for missing or malformed payloads", () => {
     expect(parseRows(null).size).toBe(0);
     expect(parseRows({}).size).toBe(0);
