@@ -1910,7 +1910,8 @@ describe("data_grid_controller (virtual mode)", () => {
     );
 
     expect(focusableCells).toHaveLength(1);
-    expect(focusableCells[0].getAttribute("data-pathogen--data-grid-row-index")).toBe("21");
+    // 1200px / 40px rows: row 31 is the first visible; rows from 21 are overscan.
+    expect(focusableCells[0].getAttribute("data-pathogen--data-grid-row-index")).toBe("31");
     expect(focusableCells[0].getAttribute("data-pathogen--data-grid-column-index")).toBe("0");
 
     rafSpy.mockRestore();

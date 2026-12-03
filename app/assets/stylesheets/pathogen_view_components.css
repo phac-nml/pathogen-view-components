@@ -2040,6 +2040,7 @@
 }
 .pvc-data-grid__scroll {
   --pvc-data-grid-horizontal-sticky: 1;
+  scroll-padding-top: var(--pvc-data-grid-header-height, 0px);
 }
 .dark .pvc-data-grid {
   --pvc-data-grid-border-color: var(--pvc-color-border);

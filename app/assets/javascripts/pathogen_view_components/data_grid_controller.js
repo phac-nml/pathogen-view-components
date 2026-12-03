@@ -616,7 +616,7 @@ export default class extends Controller {
         resolveFocusCell: (row, column) => this.#resolveConnectedCellByCoordinate(row, column),
         getPendingFocusCoordinate: () => this.#pendingFocusCoordinate,
         setActiveCell: (cell) => this.#setActiveCell(cell),
-        ensureFocusableCell: () => this.#ensureRenderedFocusableCell(),
+        ensureFocusableCell: (firstVisibleIndex) => this.#ensureRenderedFocusableCell(firstVisibleIndex),
         restorePendingFocus: () => this.#restorePendingFocus(),
       },
       onCellsChanged: () => this.#invalidateCellCaches(),
@@ -646,9 +646,13 @@ export default class extends Controller {
     this.#virtualViewport.fetchVisiblePages();
   }
 
-  #ensureRenderedFocusableCell() {
+  // Tab returns to the grid's tab stop, so keep it on a row the user can see:
+  // the browser would otherwise scroll to an overscan row under the header.
+  #ensureRenderedFocusableCell(firstVisibleIndex) {
     if (this.viewportTarget.querySelector(FOCUSABLE_CELL_SELECTOR)) return;
-    const fallbackCell = this.viewportTarget.querySelector(CELL_SELECTOR);
+    const visibleRow = `${CELL_SELECTOR}[data-pathogen--data-grid-row-index="${firstVisibleIndex + 1}"]`;
+    const fallbackCell =
+      this.viewportTarget.querySelector(visibleRow) || this.viewportTarget.querySelector(CELL_SELECTOR);
     /* v8 ignore next -- defensive: a rendered virtual window always contains at least one cell */
     if (fallbackCell) this.#setActiveCell(fallbackCell);
   }

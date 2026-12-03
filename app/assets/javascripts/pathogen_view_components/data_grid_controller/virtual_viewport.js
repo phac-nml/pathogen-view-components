@@ -375,6 +375,10 @@ export class VirtualViewport {
 
   #measureHeader() {
     this.#headerHeight = this.#headerRow()?.offsetHeight || 0;
+    // Feeds scroll-padding-top, so browser focus scrolling clears the header.
+    if (this.#scroll instanceof HTMLElement) {
+      this.#scroll.style.setProperty("--pvc-data-grid-header-height", `${this.#headerHeight}px`);
+    }
   }
 
   #headerRow() {

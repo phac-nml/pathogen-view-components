@@ -31,6 +31,8 @@
 
 .pvc-data-grid__scroll {
   --pvc-data-grid-horizontal-sticky: 1;
+  /* Measured by the virtual grid so focus scrolling clears the sticky header. */
+  scroll-padding-top: var(--pvc-data-grid-header-height, 0px);
 }
 
 .dark .pvc-data-grid {
