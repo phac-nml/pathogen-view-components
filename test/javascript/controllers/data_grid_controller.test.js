@@ -132,6 +132,44 @@ describe("data_grid_controller", () => {
     expect(gridRoot.dataset.pvcDataGridState).toBeUndefined();
   });
 
+  it("moves focus from the hidden grid to the error, and back once it clears", () => {
+    const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
+    const errorState = document.querySelector('[data-pathogen--data-grid-target="errorState"]');
+    const secondCell = document.querySelector('[data-pathogen--data-grid-column-index="1"]');
+    secondCell.focus();
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:error", { bubbles: true }));
+    expect(document.activeElement).toBe(errorState);
+    expect(errorState.tabIndex).toBe(-1);
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:clear-error", { bubbles: true }));
+    expect(document.activeElement).toBe(secondCell);
+  });
+
+  it("clears an error safely when the grid's rows were replaced while it showed", () => {
+    const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
+    document.querySelector('[data-pathogen--data-grid-column-index="0"]').focus();
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:error", { bubbles: true }));
+    document.querySelector('[role="grid"] tbody').innerHTML = "";
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:clear-error", { bubbles: true }));
+
+    expect(document.querySelector('[data-pathogen--data-grid-target="errorState"]').hidden).toBe(true);
+  });
+
+  it("leaves focus outside the grid alone when an error appears and clears", () => {
+    const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:error", { bubbles: true }));
+    expect(document.activeElement).toBe(outside);
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:clear-error", { bubbles: true }));
+    expect(document.activeElement).toBe(outside);
+  });
+
   it("shows horizontal overflow affordance and hint at the starting edge", () => {
     const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
     const scrollContainer = document.querySelector('[data-pathogen--data-grid-target="scrollContainer"]');
@@ -165,6 +203,24 @@ describe("data_grid_controller", () => {
     scrollContainer.dispatchEvent(new Event("scroll"));
 
     expect(gridRoot.dataset.pvcDataGridScrollPosition).toBe("end");
+  });
+
+  it("clears the overflow affordance once the grid fits its container", () => {
+    const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
+    const scrollContainer = document.querySelector('[data-pathogen--data-grid-target="scrollContainer"]');
+    const scrollHint = document.querySelector('[data-pathogen--data-grid-target="scrollHint"]');
+    let clientWidth = 200;
+    Object.defineProperty(scrollContainer, "clientWidth", { configurable: true, get: () => clientWidth });
+    Object.defineProperty(scrollContainer, "scrollWidth", { configurable: true, value: 420 });
+    scrollContainer.dispatchEvent(new Event("scroll"));
+    expect(scrollHint.hidden).toBe(false);
+
+    clientWidth = 420;
+    window.dispatchEvent(new Event("resize"));
+
+    expect(gridRoot.dataset.pvcDataGridOverflowing).toBeUndefined();
+    expect(gridRoot.dataset.pvcDataGridScrollPosition).toBeUndefined();
+    expect(scrollHint.hidden).toBe(true);
   });
 
   it("keeps focus on the cell during grid navigation until widget mode is entered", () => {
@@ -1854,7 +1910,8 @@ describe("data_grid_controller (virtual mode)", () => {
     );
 
     expect(focusableCells).toHaveLength(1);
-    expect(focusableCells[0].getAttribute("data-pathogen--data-grid-row-index")).toBe("21");
+    // 1200px / 40px rows: row 31 is the first visible; rows from 21 are overscan.
+    expect(focusableCells[0].getAttribute("data-pathogen--data-grid-row-index")).toBe("31");
     expect(focusableCells[0].getAttribute("data-pathogen--data-grid-column-index")).toBe("0");
 
     rafSpy.mockRestore();
@@ -2000,12 +2057,44 @@ describe("data_grid_controller (virtual mode)", () => {
     fetchSpy.mockRestore();
   });
 
-  it("clears the pagination error after a successful page load", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      async json() {
-        return { rows: [] };
+  it("sizes the scroll range before restoring a row offset so the browser does not clamp it", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => ({ rows: [] }) });
+    document.body.innerHTML = virtualPaginatedGridHTML({ totalRows: 5000, seedRows: 20, rowOffset: 20 });
+    const scrollContainer = document.querySelector('[data-pathogen--data-grid-target="scrollContainer"]');
+    const spacer = scrollContainer.querySelector(".pvc-data-grid__spacer");
+    let scrollTop = 0;
+    Object.defineProperty(scrollContainer, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(scrollContainer, "clientWidth", { configurable: true, value: 400 });
+    Object.defineProperty(scrollContainer, "scrollTop", {
+      configurable: true,
+      get: () => scrollTop,
+      // A browser clamps scrollTop to the scrollable height.
+      set: (value) => {
+        scrollTop = Math.max(0, Math.min(value, (Number.parseFloat(spacer.style.height) || 0) - 200));
       },
+    });
+
+    application = Application.start();
+    application.register("pathogen--data-grid", DataGridController);
+    await flush();
+
+    expect(scrollContainer.scrollTop).toBe(800);
+  });
+
+  it("clears the pagination error after a successful page load", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const requestUrl = new URL(url);
+      const limit = Number(requestUrl.searchParams.get("limit"));
+      const start = (Number(requestUrl.searchParams.get("page")) - 1) * limit;
+      const count = Math.max(0, Math.min(limit, 100 - start));
+      const rows = Array.from({ length: count }, (_, offset) => {
+        const index = start + offset;
+        return {
+          index,
+          html: `<div role="row" aria-rowindex="${index + 2}" data-pvc-data-grid-global-row-index="${index}"></div>`,
+        };
+      });
+      return { ok: true, json: async () => ({ rows }) };
     });
     const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
       callback();
@@ -2035,9 +2124,7 @@ describe("data_grid_controller (virtual mode)", () => {
     scrollContainer.scrollTop = 2400;
     scrollContainer.dispatchEvent(new Event("scroll"));
     scrollContainer.dispatchEvent(new Event("scrollend"));
-    await flush();
-    await flush();
-    await flush();
+    await vi.waitFor(() => expect(errorState.hidden).toBe(true));
 
     expect(fetchSpy).toHaveBeenCalled();
     expect(errorState.hidden).toBe(true);
@@ -2173,7 +2260,7 @@ describe("data_grid_controller (virtual mode)", () => {
           rows: [
             {
               index: rowIndex,
-              html: `<div role="row" data-pvc-data-grid-global-row-index="${rowIndex}" style="height:40px"><div role="gridcell" tabindex="-1" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-row-index="${page}" data-pathogen--data-grid-column-index="0">Row ${page}</div></div>`,
+              html: `<div role="row" aria-rowindex="${rowIndex + 2}" data-pvc-data-grid-global-row-index="${rowIndex}" style="height:40px"><div role="gridcell" tabindex="-1" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-row-index="${page}" data-pathogen--data-grid-column-index="0">Row ${page}</div></div>`,
             },
           ],
         }),

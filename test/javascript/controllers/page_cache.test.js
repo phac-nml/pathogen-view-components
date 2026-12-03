@@ -16,6 +16,17 @@ import {
 } from "../../../app/assets/javascripts/pathogen_view_components/data_grid_controller/pagination_mode";
 import { CenterColumnWindow } from "../../../app/assets/javascripts/pathogen_view_components/data_grid_controller/virtual_columns";
 
+// A valid page payload: a page must cover its expected row indexes.
+const fullPage = (page, pageSize = 20) => ({
+  rows: Array.from({ length: pageSize }, (_, offset) => {
+    const index = (page - 1) * pageSize + offset;
+    return {
+      index,
+      html: `<div role="row" aria-rowindex="${index + 2}" data-pvc-data-grid-global-row-index="${index}">Row ${index}</div>`,
+    };
+  }),
+});
+
 const CELL_SELECTOR = '[data-pathogen--data-grid-target~="cell"]';
 
 const laneRowHTML = (rowIndex) => `
@@ -80,7 +91,7 @@ describe("page_cache", () => {
       rows: [
         {
           index: 20,
-          html: '<div role="row" data-pvc-data-grid-global-row-index="20"><div role="gridcell">Alpha</div></div>',
+          html: '<div role="row" aria-rowindex="22" data-pvc-data-grid-global-row-index="20"><div role="gridcell">Alpha</div></div>',
         },
       ],
     });
@@ -100,7 +111,7 @@ describe("page_cache", () => {
         return {
           ok: true,
           async json() {
-            return { rows: [] };
+            return fullPage(2);
           },
         };
       },
@@ -126,7 +137,7 @@ describe("page_cache", () => {
         return {
           ok: true,
           async json() {
-            return { rows: [] };
+            return fullPage(3);
           },
         };
       },
@@ -154,7 +165,7 @@ describe("page_cache", () => {
         return {
           ok: true,
           async json() {
-            return { rows: [] };
+            return fullPage(2);
           },
         };
       },
@@ -183,7 +194,7 @@ describe("page_cache", () => {
         return {
           ok: true,
           async json() {
-            return { rows: [] };
+            return fullPage(2);
           },
         };
       },
@@ -302,6 +313,9 @@ describe("page_cache", () => {
     grid.dataset.pvcDataGridRowOffset = "40";
 
     expect(paginationContract(grid, 20)).toEqual({
+      mode: "offset",
+      nextCursor: null,
+      knownTotal: 5000,
       totalRows: 5000,
       rowsUrl: "/rows.json",
       searchParams: null,
@@ -358,7 +372,7 @@ describe("page_cache", () => {
       rows: [
         {
           index: 5,
-          html: '<div role="row" data-pvc-data-grid-global-row-index="5"><div role="gridcell">Row</div></div>',
+          html: '<div role="row" aria-rowindex="7" data-pvc-data-grid-global-row-index="5"><div role="gridcell">Row</div></div>',
         },
         { index: 6, html: "<span>not a row</span>" },
       ],
