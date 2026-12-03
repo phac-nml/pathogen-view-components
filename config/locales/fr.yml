@@ -24,12 +24,18 @@ fr:
         loaded: Lignes chargées.
         loading: Chargement des lignes…
         pagination:
-          end: Toutes les lignes sont chargées (%{count}).
+          end:
+            one: "%{count} ligne chargée, aucune autre à charger."
+            other: Toutes les lignes sont chargées (%{count}).
           fetch_error: Impossible de charger d’autres lignes. Réessayez.
-          loaded: "%{count} lignes chargées."
+          loaded:
+            one: "%{count} ligne chargée."
+            other: "%{count} lignes chargées."
           loading_more: Chargement de lignes supplémentaires…
           mismatch: Ces résultats ont changé. Actualisez les résultats pour continuer.
-          range: Lignes %{start}–%{end} · %{count} chargées
+          range:
+            one: Lignes %{start}–%{end} · %{count} chargée
+            other: Lignes %{start}–%{end} · %{count} chargées
           range_total: Lignes %{start}–%{end} sur %{total}
           refresh: Actualiser les résultats
           retry: Réessayer

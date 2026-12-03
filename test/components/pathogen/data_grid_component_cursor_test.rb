@@ -91,6 +91,34 @@ module Pathogen
                       '[href="/projects/1/samples?sort=name"][hidden]', text: 'Refresh results', visible: :all
     end
 
+    test 'counted status messages carry each plural form for the browser to choose' do
+      render_cursor(next_cursor: 'next')
+      status = page.find('[data-pathogen--data-grid-target="paginationStatus"]', visible: :all)
+
+      assert_equal '%{count} row loaded.', status['data-loaded-text-one']
+      assert_equal '%{count} rows loaded.', status['data-loaded-text-other']
+      assert_equal '%{count} rows loaded.', status['data-loaded-text']
+      assert_equal '%{count} row loaded, no more to load.', status['data-end-text-one']
+      assert_equal 'Loading more rows…', status['data-loading-text']
+      assert_nil status['data-loading-text-one']
+    end
+
+    test 'plural forms follow the locale' do
+      I18n.with_locale(:fr) do
+        render_cursor(next_cursor: 'next')
+        status = page.find('[data-pathogen--data-grid-target="paginationStatus"]', visible: :all)
+
+        assert_equal '%{count} ligne chargée.', status['data-loaded-text-one']
+        assert_equal '%{count} lignes chargées.', status['data-loaded-text-other']
+      end
+    end
+
+    test 'the initial count uses the singular form for one row' do
+      render_cursor(rows: [{ id: 'S-1' }], next_cursor: nil)
+
+      assert_selector '[data-pathogen--data-grid-target="paginationPosition"]', text: '1 row loaded, no more to load.'
+    end
+
     test 'cursor status and recovery controls are translated' do
       I18n.with_locale(:fr) do
         render_cursor(next_cursor: nil, refresh_url: '/samples')

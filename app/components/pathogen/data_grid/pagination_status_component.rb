@@ -14,11 +14,11 @@ module Pathogen
 
       MESSAGE_DEFAULTS = {
         loading_more: 'Loading more rows…',
-        loaded: '%{count} rows loaded.',
-        end: 'All %{count} rows loaded.',
+        loaded: { one: '%{count} row loaded.', other: '%{count} rows loaded.' },
+        end: { one: '%{count} row loaded, no more to load.', other: 'All %{count} rows loaded.' },
         fetch_error: 'Unable to load more rows. Try again.',
         mismatch: 'These results have changed. Refresh the results to continue.',
-        range: 'Rows %{start}–%{end} · %{count} loaded',
+        range: { one: 'Rows %{start}–%{end} · %{count} loaded', other: 'Rows %{start}–%{end} · %{count} loaded' },
         range_total: 'Rows %{start}–%{end} of %{total}',
         retry: 'Retry',
         refresh: 'Refresh results'
@@ -43,17 +43,31 @@ module Pathogen
         message(key, count:)
       end
 
+      STATUS_MESSAGES = {
+        loading_text: :loading_more,
+        loaded_text: :loaded,
+        end_text: :end,
+        fetch_error_text: :fetch_error,
+        mismatch_text: :mismatch,
+        range_text: :range,
+        range_total_text: :range_total
+      }.freeze
+
+      # A counted message carries every plural form (data-loaded-text-one, ...)
+      # because the browser fills in the count; the plain attribute holds the
+      # "other" form for templates that read only that.
       def status_data
-        {
-          'pathogen--data-grid-target': 'paginationStatus',
-          loading_text: message(:loading_more),
-          loaded_text: message(:loaded),
-          end_text: message(:end),
-          fetch_error_text: message(:fetch_error),
-          mismatch_text: message(:mismatch),
-          range_text: message(:range),
-          range_total_text: message(:range_total)
-        }
+        STATUS_MESSAGES.each_with_object({ 'pathogen--data-grid-target': 'paginationStatus' }) do |(name, key), data|
+          forms = templates(key)
+          next data[name] = forms unless forms.is_a?(Hash)
+
+          forms.each { |form, template| data[:"#{name}_#{form}"] = template }
+          data[name] = forms[:other]
+        end
+      end
+
+      def templates(key)
+        t("pathogen.data_grid.virtual.pagination.#{key}", default: MESSAGE_DEFAULTS.fetch(key))
       end
 
       def message(key, **values)
