@@ -594,8 +594,6 @@ export default class extends Controller {
     this.#lastActiveCell = this.viewportTarget.querySelector(FOCUSABLE_CELL_SELECTOR);
 
     this.#paginationCoordinator = new PaginationCoordinator({
-      /* v8 ignore next -- defensive: virtual mode only initializes when the grid target exists */
-      grid: this.hasGridTarget ? this.gridTarget : null,
       paginationStatus: this.hasPaginationStatusTarget ? this.paginationStatusTarget : null,
       paginationPosition: this.hasPaginationPositionTarget ? this.paginationPositionTarget : null,
       paginationRetry: this.hasPaginationRetryTarget ? this.paginationRetryTarget : null,
@@ -625,7 +623,7 @@ export default class extends Controller {
       /* v8 ignore next -- defensive: forwards asynchronous virtual render errors to the shared error surface */
       onError: (error) => this.#reportError(error),
       syncScrollAffordance: () => this.#syncScrollAffordance(),
-      setBusy: (busy) => this.#paginationCoordinator?.setBusy(busy),
+      setBusy: (busy, waiting) => this.#paginationCoordinator?.setBusy(busy, waiting),
       onPageError: (error) => this.#paginationCoordinator?.handleError(error),
       onPositionChanged: (position) => this.#paginationCoordinator?.updatePosition(position),
       onPageSuccess: (hasPageErrors) => {

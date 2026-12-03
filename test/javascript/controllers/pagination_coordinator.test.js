@@ -165,8 +165,7 @@ describe("PaginationCoordinator", () => {
   it("uses presenter busy text and clears mismatch state after success", () => {
     const ctx = buildCoordinator();
 
-    ctx.coordinator.setBusy(true);
-    expect(ctx.grid.getAttribute("aria-busy")).toBe("true");
+    ctx.coordinator.setBusy(true, true);
     expect(ctx.paginationStatus.textContent).toBe("Loading");
 
     ctx.coordinator.handleError({ refreshRequired: true });

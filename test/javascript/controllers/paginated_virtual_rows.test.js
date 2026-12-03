@@ -282,6 +282,54 @@ describe("paginated virtual rows", () => {
     return requests;
   }
 
+  it("reports prefetching beyond the visible rows as loading the user is not waiting for", async () => {
+    const requests = mockAbortablePageRequests();
+    const setBusy = vi.fn();
+    const rows = buildPagination({ setBusy });
+
+    rows.flushRange(0, 20);
+    expect([...requests.keys()]).toEqual([2, 3]);
+    expect(setBusy.mock.calls).toEqual([[true, false]]);
+
+    completePage(requests, 2);
+    completePage(requests, 3);
+    await settle();
+    expect(setBusy).toHaveBeenLastCalledWith(false, false);
+  });
+
+  it("reports waiting while visible rows are placeholders, until they arrive", async () => {
+    const requests = mockAbortablePageRequests();
+    const setBusy = vi.fn();
+    const rows = buildPagination({ setBusy, visibleRange: () => ({ startIndex: 400, endIndex: 420 }) });
+
+    rows.flushRange(400, 420);
+    expect(setBusy.mock.calls).toEqual([[true, true]]);
+
+    completePage(requests, 21);
+    await settle();
+    expect(setBusy).toHaveBeenLastCalledWith(true, false);
+
+    [19, 20, 22, 23].forEach((page) => completePage(requests, page));
+    await settle();
+    expect(setBusy).toHaveBeenLastCalledWith(false, false);
+  });
+
+  it("raises an already running background load to waiting when visible rows go missing", () => {
+    mockAbortablePageRequests();
+    const setBusy = vi.fn();
+    let visible = { startIndex: 0, endIndex: 20 };
+    const rows = buildPagination({ setBusy, visibleRange: () => visible });
+    rows.flushRange(0, 20);
+
+    visible = { startIndex: 400, endIndex: 420 };
+    rows.flushRange(400, 420);
+
+    expect(setBusy.mock.calls).toEqual([
+      [true, false],
+      [true, true],
+    ]);
+  });
+
   it("forgets a transient page failure once the user scrolls away from it", async () => {
     const requests = mockAbortablePageRequests();
     const onRowsChanged = vi.fn();
@@ -333,11 +381,11 @@ describe("paginated virtual rows", () => {
 
     [19, 20, 21, 22, 23].forEach((page) => expect(requests.get(page).signal.aborted).toBe(true));
     [39, 40, 41, 42, 43].forEach((page) => expect(requests.get(page).signal.aborted).toBe(false));
-    expect(setBusy).toHaveBeenLastCalledWith(true);
+    expect(setBusy).toHaveBeenLastCalledWith(true, false);
 
     [39, 40, 41, 42, 43].forEach((page) => completePage(requests, page));
     await settle();
-    expect(setBusy).toHaveBeenLastCalledWith(false);
+    expect(setBusy).toHaveBeenLastCalledWith(false, false);
   });
 
   it("keeps in-flight pages that remain wanted", async () => {
@@ -387,10 +435,10 @@ describe("paginated virtual rows", () => {
     rows.flushRange(0, 20);
     completePage(requests, 2);
     await settle();
-    expect(setBusy).toHaveBeenLastCalledWith(true);
+    expect(setBusy).toHaveBeenLastCalledWith(true, false);
     completePage(requests, 3);
     await settle();
-    expect(setBusy).toHaveBeenLastCalledWith(false);
+    expect(setBusy).toHaveBeenLastCalledWith(false, false);
   });
 
   it("evicts late responses using the current viewport without retaining the gap to a focused row", async () => {
