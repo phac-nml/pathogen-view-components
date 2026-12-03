@@ -145,7 +145,9 @@ describe("paginated virtual rows", () => {
     expect(retry.hidden).toBe(false);
     expect(document.querySelector('[data-pvc-data-grid-global-row-index="60"]').getAttribute("aria-busy")).toBe("true");
 
+    const failedRequest = requests.get(4);
     scrollContainer.dispatchEvent(new Event("scrollend"));
+    await vi.waitFor(() => expect(requests.get(4)).not.toBe(failedRequest));
     completePage(requests, 4);
     await vi.waitFor(() => expect(retry.hidden).toBe(true));
     await vi.waitFor(() => {
@@ -234,6 +236,80 @@ describe("paginated virtual rows", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
     rows.handleScrollEnd();
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  function mockAbortablePageRequests() {
+    const requests = new Map();
+    vi.spyOn(globalThis, "fetch").mockImplementation((url, { signal }) => {
+      const page = Number(new URL(url).searchParams.get("page"));
+      const request = deferred();
+      requests.set(page, { ...request, signal });
+      signal.addEventListener("abort", () =>
+        request.reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+      );
+      return request.promise;
+    });
+    return requests;
+  }
+
+  it("cancels in-flight pages that leave the wanted window", async () => {
+    const requests = mockAbortablePageRequests();
+    const setBusy = vi.fn();
+    const rows = buildPagination({ setBusy });
+
+    rows.flushRange(400, 420);
+    expect([...requests.keys()]).toEqual([21, 19, 20, 22, 23]);
+
+    rows.flushRange(800, 820);
+    await settle();
+
+    [19, 20, 21, 22, 23].forEach((page) => expect(requests.get(page).signal.aborted).toBe(true));
+    [39, 40, 41, 42, 43].forEach((page) => expect(requests.get(page).signal.aborted).toBe(false));
+    expect(setBusy).toHaveBeenLastCalledWith(true);
+
+    [39, 40, 41, 42, 43].forEach((page) => completePage(requests, page));
+    await settle();
+    expect(setBusy).toHaveBeenLastCalledWith(false);
+  });
+
+  it("keeps in-flight pages that remain wanted", async () => {
+    const requests = mockAbortablePageRequests();
+    const rows = buildPagination();
+
+    rows.flushRange(400, 420);
+    rows.flushRange(420, 440);
+    await settle();
+
+    expect(requests.get(19).signal.aborted).toBe(true);
+    [20, 21, 22, 23].forEach((page) => expect(requests.get(page).signal.aborted).toBe(false));
+    expect(requests.has(24)).toBe(true);
+  });
+
+  it("cancels every in-flight page on disconnect", async () => {
+    const requests = mockAbortablePageRequests();
+    const rows = buildPagination();
+    rows.flushRange(400, 420);
+
+    rows.disconnect();
+
+    [19, 20, 21, 22, 23].forEach((page) => expect(requests.get(page).signal.aborted).toBe(true));
+  });
+
+  it("coalesces rapid scrollend events into one flush", async () => {
+    vi.useFakeTimers();
+    const requests = mockAbortablePageRequests();
+    let visibleRange = { startIndex: 400, endIndex: 420 };
+    const rows = buildPagination({ visibleRange: () => visibleRange });
+
+    for (let press = 0; press < 5; press += 1) {
+      visibleRange = { startIndex: 400 + press * 100, endIndex: 420 + press * 100 };
+      rows.handleScrollEnd();
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect([...requests.keys()].sort((a, b) => a - b)).toEqual([39, 40, 41, 42, 43]);
   });
 
   it("keeps busy state until the final in-flight page settles", async () => {

@@ -2043,9 +2043,7 @@ describe("data_grid_controller (virtual mode)", () => {
     scrollContainer.scrollTop = 2400;
     scrollContainer.dispatchEvent(new Event("scroll"));
     scrollContainer.dispatchEvent(new Event("scrollend"));
-    await flush();
-    await flush();
-    await flush();
+    await vi.waitFor(() => expect(errorState.hidden).toBe(true));
 
     expect(fetchSpy).toHaveBeenCalled();
     expect(errorState.hidden).toBe(true);
