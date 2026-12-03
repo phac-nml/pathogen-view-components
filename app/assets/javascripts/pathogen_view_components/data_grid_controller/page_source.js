@@ -188,6 +188,11 @@ export class PaginatedRowSource {
     return this.#cache.evictOutsideRange(startIndex, endIndex, retainRows, this.#totalRows, this.#retainedRowIndex());
   }
 
+  // Pages a range needs, including prefetch, whether cached or not.
+  wantedPagesForRange(startIndex, endIndex) {
+    return pagesForRowRangeWithPrefetch(startIndex, endIndex, this.#pageSize, this.#prefetchPages, this.#totalRows);
+  }
+
   missingPagesForRange(startIndex, endIndex) {
     if (startIndex < 0 || endIndex <= startIndex) return [];
 
