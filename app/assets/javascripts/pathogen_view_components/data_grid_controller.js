@@ -517,8 +517,10 @@ export default class extends Controller {
       scrollContainer.addEventListener(
         "scroll",
         () => {
-          this.#syncScrollAffordance();
-          this.#virtualViewport?.handleScroll();
+          // A virtual grid syncs the affordance in its render frame, alongside
+          // the layout reads that frame already makes.
+          if (this.#virtualViewport) this.#virtualViewport.handleScroll();
+          else this.#syncScrollAffordance();
         },
         {
           signal,
@@ -651,22 +653,29 @@ export default class extends Controller {
     if (!this.hasScrollContainerTarget) return;
 
     const scrollContainer = this.scrollContainerTarget;
-    const horizontalOverflow = scrollContainer.scrollWidth - scrollContainer.clientWidth > 1;
+    const { scrollLeft, scrollWidth, clientWidth } = scrollContainer;
+    const horizontalOverflow = scrollWidth - clientWidth > 1;
+    const atStart = scrollLeft <= 1;
+    const atEnd = scrollLeft + clientWidth >= scrollWidth - 1;
+    let position = null;
+    if (horizontalOverflow) position = atStart ? "start" : atEnd ? "end" : "middle";
 
-    if (!horizontalOverflow) {
-      delete this.element.dataset.pvcDataGridOverflowing;
-      delete this.element.dataset.pvcDataGridScrollPosition;
-      if (this.hasScrollHintTarget) this.scrollHintTarget.hidden = true;
-      return;
+    // Unchanged writes still invalidate style, and this runs on every scroll.
+    this.#setRootData("pvcDataGridOverflowing", horizontalOverflow ? "true" : null);
+    this.#setRootData("pvcDataGridScrollPosition", position);
+    const hintHidden = !horizontalOverflow || !atStart;
+    if (this.hasScrollHintTarget && this.scrollHintTarget.hidden !== hintHidden) {
+      this.scrollHintTarget.hidden = hintHidden;
     }
+  }
 
-    this.element.dataset.pvcDataGridOverflowing = "true";
-
-    const atStart = scrollContainer.scrollLeft <= 1;
-    const atEnd = scrollContainer.scrollLeft + scrollContainer.clientWidth >= scrollContainer.scrollWidth - 1;
-    this.element.dataset.pvcDataGridScrollPosition = atStart ? "start" : atEnd ? "end" : "middle";
-
-    if (this.hasScrollHintTarget) this.scrollHintTarget.hidden = !atStart;
+  #setRootData(key, value) {
+    const dataset = this.element.dataset;
+    if (value === null) {
+      if (key in dataset) delete dataset[key];
+    } else if (dataset[key] !== value) {
+      dataset[key] = value;
+    }
   }
 
   #virtualStatusMessage(datasetKey, fallback = null) {
