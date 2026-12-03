@@ -95,8 +95,10 @@ non-negative `total_count`. Supply it to show “Rows 1–20 of 1000” and expo
 accessible row count immediately. Omit it or pass `nil` to retain unknown-total
 loading. The count changes only the footer and accessibility metadata; navigation,
 scroll extent, and caching still use the loaded rows. At exhaustion, the discovered
-count replaces the initial count. An empty first batch renders the empty state; the
-host must supply rows when there is a continuation. `refresh_url` is optional and must regenerate the first
+count replaces the initial count, and a supplied count smaller than the loaded rows is
+raised to the loaded count. An empty first batch renders the empty state. The component
+raises `ArgumentError` when the first batch is empty but `next_cursor` is present, or when
+it holds more rows than `page_size`. `refresh_url` is optional and must regenerate the first
 batch for the current filters and sort.
 
 The IRIDA Next pilot reads the batch size from its existing Pagy configuration:
@@ -106,7 +108,11 @@ or override the host's batch setting.
 
 ### Cursor request and response
 
-Pathogen sends `cursor` and `limit` plus `search_params` to `rows_url`. Return:
+Pathogen sends `cursor` and `limit` plus `search_params` to `rows_url`. Pagination
+parameters replace any same-named search parameter, and cursor requests never send `page`.
+When the user returns to the server-rendered first batch after it was evicted, Pathogen
+requests it again without a `cursor`, with `limit` set to the number of rows that batch
+held. Serve that request exactly as the initial render did. Return:
 
 ```json
 {

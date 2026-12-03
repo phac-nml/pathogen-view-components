@@ -98,6 +98,19 @@ describe("cursor row source", () => {
     expect(rows.totalRows).toBe(2);
   });
 
+  it("restores the server-rendered first batch with its own size as the limit", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(respond(payload(0, 2, "two")));
+    const rows = source({ pageSize: 5 });
+    rows.evictOutsideRange(10, 10, 0);
+
+    await rows.fetchPage(1);
+
+    const url = new URL(fetch.mock.lastCall[0]);
+    expect(url.searchParams.has("cursor")).toBe(false);
+    expect(url.searchParams.get("limit")).toBe("2");
+    expect(rows.getRow(1).textContent).toContain("Sample 2");
+  });
+
   it("rejects a restored range with a changed length", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(respond(payload(0, 1)));
     await expect(source().fetchPage(1)).rejects.toMatchObject({ refreshRequired: true });
