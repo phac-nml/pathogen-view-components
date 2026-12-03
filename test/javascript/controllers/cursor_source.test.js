@@ -84,6 +84,14 @@ describe("cursor row source", () => {
     await expect(source().fetchPage(2)).rejects.toMatchObject({ refreshRequired: status < 500 });
   });
 
+  it("does not request a cursor batch from another origin", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const rows = source({ url: "https://elsewhere.test/rows" });
+
+    await expect(rows.fetchPage(2)).rejects.toMatchObject({ refreshRequired: true });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("treats a non-JSON response as refresh required", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => JSON.parse("<html>") });
     const rows = source();

@@ -62,6 +62,12 @@ need to be rendered first, and the endpoint should not call `before_render` itse
 Cell rendering blocks can return Rails helper output, including links and buttons;
 plain strings remain escaped.
 
+The grid inserts each `html` fragment into the page as markup, so the rows endpoint is
+trusted like any view the host renders. `rows_url` and `refresh_url` must be relative or
+`http(s)` URLs, and the browser only requests rows from the page's own origin. A row is
+accepted only when its `data-pvc-data-grid-global-row-index` and `aria-rowindex` match its
+entry's `index`; `VirtualRowComponent` renders both.
+
 The demo's `virtual_infinite_scroll` preview uses real Pagy offset pagination over
 the synthetic sample array. Its row renderer is shared with the cursor example.
 
