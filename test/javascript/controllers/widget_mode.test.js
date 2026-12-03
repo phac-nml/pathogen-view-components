@@ -7,6 +7,7 @@ import {
   hasInteractiveElements,
   resolveInteractiveTarget,
   activateInteractiveElement,
+  consumesArrowKeys,
   handleTab,
   handleWidgetArrow,
 } from "pathogen_view_components/data_grid_controller/widget_mode";
@@ -571,5 +572,23 @@ describe("widget-mode selection and navigation boundaries", () => {
     handleWidgetArrow(event, cell);
     expect(event.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(button);
+  });
+});
+
+describe("consumesArrowKeys", () => {
+  it("is true only for controls that use arrow and edge keys themselves", () => {
+    const make = (html) => {
+      const holder = document.createElement("div");
+      holder.innerHTML = html;
+      return holder.firstElementChild;
+    };
+
+    expect(consumesArrowKeys(make('<input type="text">'))).toBe(true);
+    expect(consumesArrowKeys(make("<textarea></textarea>"))).toBe(true);
+    expect(consumesArrowKeys(make("<select></select>"))).toBe(true);
+    expect(consumesArrowKeys(make('<input type="checkbox">'))).toBe(false);
+    expect(consumesArrowKeys(make("<button>Go</button>"))).toBe(false);
+    expect(consumesArrowKeys(null)).toBe(false);
+    expect(consumesArrowKeys(document.createElementNS("http://www.w3.org/2000/svg", "svg"))).toBe(false);
   });
 });

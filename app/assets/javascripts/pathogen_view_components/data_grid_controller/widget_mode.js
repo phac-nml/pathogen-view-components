@@ -129,7 +129,8 @@ export function focusInteractiveElement(cell, targetElement, onVisible, elements
  * @param {function} callbacks.moveToInteractiveCell
  */
 export function handleInteractiveKeydown(event, activeCell, { exitWidgetMode, moveToInteractiveCell }) {
-  if (event.key === "Escape") {
+  // Escape leaves widget mode; per the APG grid pattern, F2 toggles it.
+  if (event.key === "Escape" || event.key === "F2") {
     exitWidgetMode(activeCell);
     if (activeCell.ownerDocument.activeElement === activeCell) event.preventDefault();
     return;
@@ -221,8 +222,7 @@ export function handleWidgetArrow(event, activeCell) {
   if (focusInteractiveElement(activeCell, next, null, elements)) event.preventDefault();
 }
 
-function consumesArrowKeys(element) {
-  /* v8 ignore next -- defensive guard: callers only pass an element matched by closest() */
+export function consumesArrowKeys(element) {
   if (!(element instanceof HTMLElement)) return false;
   if (element.isContentEditable) return true;
 
