@@ -48,6 +48,15 @@ module Demo
       end
     end
 
+    test 'a cursor that is not a string returns a recoverable conflict' do
+      ['cursor[]=a', 'cursor[x]=a'].each do |query|
+        get "#{cursor_rows_demo_samples_path}?#{query}"
+
+        assert_response :conflict
+        assert_equal 'cursor_mismatch', response.parsed_body.fetch('error')
+      end
+    end
+
     test 'invalid cursor returns a recoverable conflict' do
       get cursor_rows_demo_samples_path, params: { cursor: 'not-a-valid-cursor' }
 

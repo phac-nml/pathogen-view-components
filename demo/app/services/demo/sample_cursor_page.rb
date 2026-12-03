@@ -27,6 +27,8 @@ module Demo
 
     def decode(cursor)
       return {} if cursor.nil?
+      # A query string can make the parameter an array or hash (cursor[]=...).
+      raise CursorMismatch, 'The cursor does not match these results' unless cursor.is_a?(String)
 
       payload = verifier.verified(cursor, purpose: 'demo-sample-grid')
       unless payload.is_a?(Hash) && payload['query'] == @query && payload['limit'] == @limit
