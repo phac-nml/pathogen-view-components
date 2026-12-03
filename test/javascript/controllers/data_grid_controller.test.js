@@ -2001,11 +2001,19 @@ describe("data_grid_controller (virtual mode)", () => {
   });
 
   it("clears the pagination error after a successful page load", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      async json() {
-        return { rows: [] };
-      },
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const requestUrl = new URL(url);
+      const limit = Number(requestUrl.searchParams.get("limit"));
+      const start = (Number(requestUrl.searchParams.get("page")) - 1) * limit;
+      const count = Math.max(0, Math.min(limit, 100 - start));
+      const rows = Array.from({ length: count }, (_, offset) => {
+        const index = start + offset;
+        return {
+          index,
+          html: `<div role="row" aria-rowindex="${index + 2}" data-pvc-data-grid-global-row-index="${index}"></div>`,
+        };
+      });
+      return { ok: true, json: async () => ({ rows }) };
     });
     const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
       callback();
