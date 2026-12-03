@@ -68,6 +68,9 @@ the synthetic sample array. Its row renderer is shared with the cursor example.
 ## Progressive cursor batches
 
 Cursor mode loads sequentially as the user approaches the end of the loaded rows.
+The grid must have a height bound, such as `fill_container: true` or a maximum height.
+Batches load automatically until the viewport can scroll; a container that grows past
+the window stops that automatic loading and logs a console warning.
 The host can supply an optional full matching count; Pathogen never runs that query.
 The count does not create scroll positions for rows that have not loaded.
 Render the first batch on the server:
