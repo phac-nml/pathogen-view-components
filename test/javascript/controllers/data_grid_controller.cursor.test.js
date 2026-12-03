@@ -417,7 +417,7 @@ describe("cursor grid interactions", () => {
     expect(target("grid").getAttribute("aria-rowcount")).toBe("-1");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
-  it("uses generic completion text for numbered-page loading", async () => {
+  it("keeps numbered-page prefetching beyond the visible rows out of the status region", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(response(4, 4));
     await start();
     controller.disconnect();
@@ -433,7 +433,8 @@ describe("cursor grid interactions", () => {
     controller.connect();
     await settle();
     expect(fetch).toHaveBeenCalled();
-    expect(target("paginationStatus").textContent).toBe("Rows ready");
+    expect(target("paginationStatus").textContent).toBe("");
+    expect(target("grid").getAttribute("aria-busy")).toBe("false");
   });
 
   it("tears down a cursor grid without a scroll wrapper or spacer", async () => {
