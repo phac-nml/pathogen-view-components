@@ -1,5 +1,11 @@
 import { PageCache } from "pathogen_view_components/data_grid_controller/page_cache";
-import { buildRowsUrl, parseRows, trackInFlight } from "pathogen_view_components/data_grid_controller/page_source";
+import {
+  buildRowsUrl,
+  fetchRowsPayload,
+  parseRows,
+  rowsError,
+  trackInFlight,
+} from "pathogen_view_components/data_grid_controller/page_source";
 
 // Checkpoints keep only a cursor and range, never all the row content. Their
 // logical indexes describe the UI; they are not sent as database offsets.
@@ -95,13 +101,7 @@ export class CursorRowSource {
       searchParams: this.#options.searchParams,
       params: { page: null, cursor, limit },
     });
-    const response = await fetch(url.toString(), { headers: { Accept: "application/json" }, signal });
-    if (!response.ok) {
-      const error = new Error(`Failed to fetch virtual grid rows (status ${response.status})`);
-      error.refreshRequired = [400, 409, 410, 422].includes(response.status);
-      throw error;
-    }
-    const payload = await response.json();
+    const payload = await fetchRowsPayload((...args) => fetch(...args), url.toString(), signal);
     if (signal?.aborted) return { aborted: true };
     const rows = parseRows(payload);
     const next = payload.next_cursor;
@@ -123,9 +123,7 @@ export class CursorRowSource {
       (rows.size === 0 && next !== null) ||
       (checkpoint && checkpoint.count !== rows.size)
     ) {
-      const error = new Error("The cursor response no longer matches this grid.");
-      error.refreshRequired = true;
-      throw error;
+      throw rowsError("The cursor response no longer matches this grid.", true);
     }
     if (!checkpoint) {
       this.#checkpoints.push({ cursor, start, count: rows.size });

@@ -77,6 +77,42 @@ describe("PaginatedRowSource.fetchPage error handling", () => {
     await expect(source.fetchPage(1)).rejects.toThrow(/status 500/);
   });
 
+  it.each([
+    [500, false],
+    [503, false],
+    [400, true],
+    [401, true],
+    [403, true],
+    [409, true],
+    [410, true],
+    [422, true],
+  ])("marks HTTP %s as refresh required: %s", async (status, refreshRequired) => {
+    const source = makeSource({ fetchFn: async () => ({ ok: false, status, json: async () => ({}) }) });
+
+    await expect(source.fetchPage(1)).rejects.toMatchObject({ refreshRequired });
+  });
+
+  it("treats a non-JSON response, such as a login page after a redirect, as refresh required", async () => {
+    const source = makeSource({
+      fetchFn: async () => ({ ok: true, redirected: true, json: async () => JSON.parse("<!DOCTYPE html>") }),
+    });
+
+    await expect(source.fetchPage(1)).rejects.toMatchObject({ refreshRequired: true });
+  });
+
+  it("resolves as aborted when the request is aborted while reading the body", async () => {
+    const source = makeSource({
+      fetchFn: async () => ({
+        ok: true,
+        json: async () => {
+          throw Object.assign(new Error("aborted"), { name: "AbortError" });
+        },
+      }),
+    });
+
+    await expect(source.fetchPage(1)).resolves.toMatchObject({ aborted: true });
+  });
+
   it("resolves as aborted when the request is aborted", async () => {
     const source = makeSource({
       fetchFn: async () => {

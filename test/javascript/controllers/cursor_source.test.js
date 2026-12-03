@@ -79,9 +79,16 @@ describe("cursor row source", () => {
     expect(rows.hasMore).toBe(true);
   });
 
-  it.each([400, 409, 410, 422, 500])("reports HTTP %s with appropriate recovery", async (status) => {
+  it.each([400, 401, 403, 409, 410, 422, 500, 503])("reports HTTP %s with appropriate recovery", async (status) => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status });
-    await expect(source().fetchPage(2)).rejects.toMatchObject({ refreshRequired: status !== 500 });
+    await expect(source().fetchPage(2)).rejects.toMatchObject({ refreshRequired: status < 500 });
+  });
+
+  it("treats a non-JSON response as refresh required", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => JSON.parse("<html>") });
+    const rows = source();
+    await expect(rows.fetchPage(2)).rejects.toMatchObject({ refreshRequired: true });
+    expect(rows.totalRows).toBe(2);
   });
 
   it.each([
