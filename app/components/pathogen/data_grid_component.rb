@@ -8,6 +8,11 @@ module Pathogen
   # @param rows [Array<Hash, Array, Object>] The data rows to render.
   # @param caption [String, nil] Optional visual caption rendered above the table.
   #   When present, the table uses `aria-labelledby` to associate the caption.
+  # @param label [String, nil] Accessible name for the grid when it has no caption,
+  #   such as "Samples". Defaults to the translated "Data grid", which does not
+  #   tell screen reader users which grid they are in.
+  # @param labelled_by [String, nil] ID of an existing element, such as the page
+  #   heading, that names the grid. Takes precedence over caption and label.
   # @param sticky_columns [Integer] Number of leading columns to treat as sticky
   #   by default. Individual columns can override with `sticky: true/false`.
   # @param fill_container [Boolean] When true, enables flex/min-height behavior
@@ -204,12 +209,12 @@ module Pathogen
     attr_reader :rows, :keyboard_help_id, :virtual_pagination
 
     # rubocop:disable Metrics/ParameterLists
-    def initialize(rows:, caption: nil, sticky_columns: 0, fill_container: false, dense: false,
-                   virtual: false, virtual_pagination: nil, **system_arguments)
+    def initialize(rows:, caption: nil, label: nil, labelled_by: nil, sticky_columns: 0, fill_container: false,
+                   dense: false, virtual: false, virtual_pagination: nil, **system_arguments)
       # rubocop:enable Metrics/ParameterLists
       @rows = rows
       @caption = caption
-      @caption_id = @caption.present? ? self.class.generate_id(base_name: 'data-grid-caption') : nil
+      assign_accessible_name(label, labelled_by)
       @sticky_columns = sticky_columns
       @fill_container = fill_container
       @dense = dense
@@ -454,9 +459,22 @@ module Pathogen
     end
 
     def table_aria_attributes
-      attributes = @caption_id.present? ? { labelledby: @caption_id } : { label: DEFAULT_ARIA_LABEL }
+      attributes = grid_name_attributes
       attributes[:describedby] = @keyboard_help_id if @rows.present?
       attributes
+    end
+
+    def assign_accessible_name(label, labelled_by)
+      @caption_id = @caption.present? ? self.class.generate_id(base_name: 'data-grid-caption') : nil
+      @label = label.presence
+      @labelled_by = labelled_by.presence
+    end
+
+    def grid_name_attributes
+      return { labelledby: @labelled_by } if @labelled_by
+      return { labelledby: @caption_id } if @caption_id.present?
+
+      { label: @label || t('pathogen.data_grid.label', default: DEFAULT_ARIA_LABEL) }
     end
 
     def apply_dense_class!
