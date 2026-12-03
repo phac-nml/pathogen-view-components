@@ -1,14 +1,14 @@
 export class PaginationStatusPresenter {
-  #grid;
   #status;
   #position;
   #retry;
   #refresh;
   #virtualStatusMessage;
   #formatters = null;
+  // The status shows loading or an error that a later state must replace.
+  #pending = false;
 
-  constructor({ grid, status, position, retry, refresh, virtualStatusMessage }) {
-    this.#grid = grid;
+  constructor({ status, position, retry, refresh, virtualStatusMessage }) {
     this.#status = status;
     this.#position = position;
     this.#retry = retry;
@@ -20,19 +20,32 @@ export class PaginationStatusPresenter {
     return this.#status instanceof HTMLElement;
   }
 
-  setBusy({ isBusy, paginationError, hasMore, cursorMode, totalRows }) {
+  // Announces loading only while the user waits for it. Background requests
+  // leave the live region alone so they do not interrupt a screen reader, and
+  // the grid is not marked busy: placeholder rows carry their own aria-busy.
+  setBusy({ isBusy, waiting = false, paginationError, hasMore, cursorMode, totalRows }) {
     if (!this.hasStatus) return false;
 
-    this.#grid?.setAttribute("aria-busy", String(isBusy));
-    const key = isBusy ? "loadingText" : paginationError || (hasMore ? "loadedText" : "endText");
-    this.#status.textContent =
-      !isBusy && !paginationError && !cursorMode
-        ? this.#virtualStatusMessage("loadedText", "")
-        : this.message(key, {
-            count: totalRows,
-          });
+    if (isBusy && waiting) {
+      this.#announce(this.message("loadingText", { count: totalRows }));
+      this.#pending = true;
+      return true;
+    }
+    // Nothing was announced that this state needs to replace.
+    if (!this.#pending) return true;
 
+    const key = paginationError || (hasMore ? "loadedText" : "endText");
+    this.#announce(
+      !paginationError && !cursorMode
+        ? this.#virtualStatusMessage("loadedText", "")
+        : this.message(key, { count: totalRows }),
+    );
+    this.#pending = Boolean(paginationError);
     return true;
+  }
+
+  #announce(text) {
+    if (this.#status.textContent !== text) this.#status.textContent = text;
   }
 
   showError(refreshRequired) {
@@ -41,7 +54,8 @@ export class PaginationStatusPresenter {
     const recoverWithRefresh = refreshRequired === true && this.#hasRefreshControl();
     const key = recoverWithRefresh ? "mismatchText" : "fetchErrorText";
 
-    this.#status.textContent = this.message(key);
+    this.#announce(this.message(key));
+    this.#pending = true;
     if (this.#retry instanceof HTMLElement) this.#retry.hidden = recoverWithRefresh;
     if (this.#refresh instanceof HTMLElement) this.#refresh.hidden = !recoverWithRefresh;
 

@@ -19,6 +19,7 @@ export class PaginatedVirtualRows {
   // Pages whose failure no retry can fix; scrolling must not re-request them.
   #refreshFailedPages = new Set();
   #fetchTimerId = null;
+  #reportedWaiting = false;
   #cellSelector;
   #rowHeight;
   #visibleRange;
@@ -165,7 +166,8 @@ export class PaginatedVirtualRows {
   #fetchPages(pages) {
     if (this.#fetchAbort.signal.aborted || pages.length === 0) return Promise.resolve();
     const lifetime = this.#fetchAbort.signal;
-    if (!this.#source.isFetching) this.#setBusy(true);
+    const waiting = this.#userIsWaiting();
+    if (!this.#source.isFetching || (waiting && !this.#reportedWaiting)) this.#reportBusy(true, waiting);
 
     return Promise.all(
       pages.map((page) => {
@@ -202,7 +204,8 @@ export class PaginatedVirtualRows {
             if (this.#pageAborts.get(page) === controller) this.#pageAborts.delete(page);
             if (lifetime.aborted) return;
 
-            this.#setBusy(this.#source.isFetching);
+            const busy = this.#source.isFetching;
+            this.#reportBusy(busy, busy && this.#userIsWaiting());
           });
       }),
     );
@@ -216,7 +219,25 @@ export class PaginatedVirtualRows {
     this.#pageAborts.clear();
     if (this.#fetchTimerId) clearTimeout(this.#fetchTimerId);
     this.#fetchTimerId = null;
-    this.#setBusy(false);
+    this.#reportBusy(false, false);
+  }
+
+  #reportBusy(busy, waiting) {
+    this.#reportedWaiting = waiting;
+    this.#setBusy(busy, waiting);
+  }
+
+  // The user is waiting when a row in view is still a placeholder, or when a
+  // cursor grid's loaded end is in view. Other requests load ahead of the user
+  // and should not interrupt a screen reader.
+  #userIsWaiting() {
+    const { startIndex, endIndex } = this.#visibleRange();
+    if (this.#cursorMode && endIndex >= this.#source.totalRows && this.#source.hasMore) return true;
+
+    for (let index = startIndex; index < endIndex; index += 1) {
+      if (!this.#source.getRow(index)) return true;
+    }
+    return false;
   }
 
   #evictRows() {

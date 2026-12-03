@@ -66,7 +66,7 @@ describe("cursor virtual rows", () => {
     await rows.flushRange(0, 2);
     expect(handleError).toHaveBeenCalledTimes(1);
     expect(rows.totalRows).toBe(2);
-    expect(setBusy).toHaveBeenLastCalledWith(false);
+    expect(setBusy).toHaveBeenLastCalledWith(false, false);
     await rows.flushRange(0, 2);
     rows.handleScrollEnd();
     rows.handleScroll();
@@ -83,6 +83,18 @@ describe("cursor virtual rows", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("loads the next batch quietly while the loaded end is still out of view", async () => {
+    const pending = deferred();
+    vi.spyOn(globalThis, "fetch").mockReturnValueOnce(pending.promise);
+    const { rows, setBusy } = build({ visibleRange: () => ({ startIndex: 0, endIndex: 1 }) });
+
+    const loading = rows.loadNext();
+    expect(setBusy).toHaveBeenLastCalledWith(true, false);
+    pending.resolve(response(payload(2, 2, "four")));
+    await loading;
+    expect(setBusy).toHaveBeenLastCalledWith(false, false);
+  });
+
   it("deduplicates a boundary batch requested by scroll and the load-more control", async () => {
     const pending = deferred();
     const fetch = vi.spyOn(globalThis, "fetch").mockReturnValueOnce(pending.promise);
@@ -91,11 +103,11 @@ describe("cursor virtual rows", () => {
     const button = rows.loadNext();
     rows.handleScrollEnd();
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(setBusy).toHaveBeenLastCalledWith(true);
+    expect(setBusy).toHaveBeenLastCalledWith(true, true);
     pending.resolve(response(payload(2, 2, "four")));
     await Promise.all([scroll, button]);
     expect(rows.totalRows).toBe(4);
-    expect(setBusy).toHaveBeenLastCalledWith(false);
+    expect(setBusy).toHaveBeenLastCalledWith(false, false);
   });
 
   it("restores evicted earlier rows while retaining the focused row and the forward cursor", async () => {
@@ -144,7 +156,10 @@ describe("cursor virtual rows", () => {
     expect(onRowsChanged).not.toHaveBeenCalled();
     expect(onVisibleRowsChanged).not.toHaveBeenCalled();
     expect(handleError).not.toHaveBeenCalled();
-    expect(setBusy.mock.calls).toEqual([[true], [false]]);
+    expect(setBusy.mock.calls).toEqual([
+      [true, true],
+      [false, false],
+    ]);
   });
 
   it("cancels scheduled scroll loading and refuses new requests after disconnect", async () => {
