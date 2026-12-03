@@ -101,6 +101,18 @@ export class PaginatedVirtualRows {
     this.#scheduleScrollSettledFetch();
   }
 
+  // Requests the next cursor batch once the given row is within a page of the
+  // loaded end, without waiting for scrolling to settle. Only the frontier is
+  // requested here; restoring evicted batches still waits for the settle.
+  loadFrontierNear(endIndex) {
+    const total = this.#source.totalRows;
+    if (!this.#cursorMode || endIndex < total - this.pageSize) return;
+
+    // No checkpoint covers rows at or beyond the loaded end, so this range
+    // resolves to the frontier batch alone, or nothing if it is in flight.
+    this.flushRange(total, total + 1);
+  }
+
   handleScrollEnd() {
     if (this.#fetchTimerId) {
       clearTimeout(this.#fetchTimerId);

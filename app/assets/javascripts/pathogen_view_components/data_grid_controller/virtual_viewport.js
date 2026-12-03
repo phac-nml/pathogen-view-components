@@ -184,6 +184,12 @@ export class VirtualViewport {
 
   handleScroll() {
     this.#scheduleRender();
+    if (this.#pagination?.cursorMode) {
+      // Scroll events come from the scroll container. The rendered range lags
+      // a frame behind, so read the live position.
+      const bottom = this.#scroll.scrollTop + this.#scroll.clientHeight;
+      this.#pagination.loadFrontierNear(Math.ceil(bottom / this.#rowHeight) + this.#rowOverscan);
+    }
     this.#pagination?.handleScroll();
   }
 
