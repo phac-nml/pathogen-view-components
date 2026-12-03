@@ -256,3 +256,35 @@ describe("offset pages that no longer match the result", () => {
     expect(target("paginationRetry").hidden).toBe(false);
   });
 });
+
+describe("Turbo snapshots of a grid that stays in the document", () => {
+  it("resumes after a morph render keeps the element connected", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(rowsPayload(0, 0));
+    await start({ mode: "cursor", count: 4, cursor: "" });
+    const root = document.querySelector("[data-controller]");
+
+    document.dispatchEvent(new Event("turbo:before-cache"));
+    expect(root.hasAttribute("data-virtual-ready")).toBe(false);
+
+    document.dispatchEvent(new Event("turbo:render"));
+    await settle();
+
+    expect(root.hasAttribute("data-virtual-ready")).toBe(true);
+    cellAt(1).focus();
+    key(cellAt(1), "ArrowDown");
+    expect(activeRow()).toBe(2);
+  });
+
+  it("leaves a grid that Turbo replaced to Stimulus", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(rowsPayload(0, 0));
+    await start({ mode: "cursor", count: 4, cursor: "" });
+    const root = document.querySelector("[data-controller]");
+
+    document.dispatchEvent(new Event("turbo:before-cache"));
+    root.remove();
+    document.dispatchEvent(new Event("turbo:render"));
+    await settle();
+
+    expect(root.hasAttribute("data-virtual-ready")).toBe(false);
+  });
+});
