@@ -201,6 +201,20 @@ ignored, and elements that are `disabled`, `[hidden]`, `[inert]`, visually hidde
 inside a closed `<details>` are skipped. Render controls the host wants keyboard-
 reachable as genuinely enabled and visible focusable elements.
 
+## Naming the grid
+
+Every grid needs an accessible name that says which data it holds, because screen
+readers announce it when focus enters the grid. Name it in one of three ways, in
+order of precedence:
+
+- `labelled_by:` the ID of an element already on the page, such as the heading
+  above the grid: `labelled_by: "samples-heading"`.
+- `caption:` a visible caption rendered above the grid.
+- `label:` a name with no visible text: `label: "Samples"`.
+
+Without any of them the grid falls back to the translated "Data grid", which does
+not distinguish one grid from another.
+
 ## Accessibility references
 
 - [APG grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/) defines composite keyboard behavior.
