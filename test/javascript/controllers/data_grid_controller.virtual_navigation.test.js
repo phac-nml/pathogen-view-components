@@ -288,3 +288,41 @@ describe("Turbo snapshots of a grid that stays in the document", () => {
     expect(root.hasAttribute("data-virtual-ready")).toBe(false);
   });
 });
+
+describe("cursor lookahead while scrolling", () => {
+  function batches() {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const cursor = new URL(url).searchParams.get("cursor");
+      const startIndex = cursor === null ? 0 : Number(cursor.slice(1));
+      return rowsPayload(startIndex, 4, { next_cursor: `c${startIndex + 4}` });
+    });
+  }
+
+  function scrollWithoutSettling(top) {
+    const container = target("scrollContainer");
+    container.scrollTop = top;
+    container.dispatchEvent(new Event("scroll"));
+  }
+
+  it("requests the next batch during scrolling once within a page of the loaded end", async () => {
+    const fetch = batches();
+    await start({ mode: "cursor", count: 8, cursor: "c8" });
+    expect(fetch).not.toHaveBeenCalled();
+
+    scrollWithoutSettling(2 * ROW_HEIGHT);
+    await settle(0);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get("cursor")).toBe("c8");
+  });
+
+  it("does not request the next batch while far from the loaded end", async () => {
+    const fetch = batches();
+    await start({ mode: "cursor", count: 40, cursor: "c40" });
+
+    scrollWithoutSettling(10 * ROW_HEIGHT);
+    await settle(0);
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
