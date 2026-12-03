@@ -30,13 +30,15 @@ const rowsPayload = (start, count, extra = {}) => ({
   }),
 });
 
-async function start({ mode, count = 4, total = null, cursor = "" }) {
+async function start({ mode, count = 4, total = null, cursor = "", serverTabStop = true }) {
+  const seedRows = Array.from({ length: count }, (_, i) => row(i)).join("");
+  const rowsHtml = serverTabStop ? seedRows : seedRows.replace('tabindex="0"', 'tabindex="-1"');
   document.body.innerHTML = `<div data-controller="pathogen--data-grid">
     <div data-pathogen--data-grid-target="scrollContainer"><div role="grid" data-pathogen--data-grid-target="grid"
       data-pvc-data-grid-pagination-mode="${mode}" data-pvc-data-grid-next-cursor="${cursor}" data-pvc-data-grid-page-size="4"
       ${total === null ? "" : `data-pvc-data-grid-total-count="${total}"`}
       data-pvc-data-grid-column-widths="100" data-pvc-data-grid-row-height="${ROW_HEIGHT}" data-pvc-data-grid-row-overscan="0" data-pvc-data-grid-rows-url="/rows">
-    <div data-pathogen--data-grid-target="viewport"><div class="pvc-data-grid__spacer"></div>${Array.from({ length: count }, (_, i) => row(i)).join("")}</div></div></div>
+    <div data-pathogen--data-grid-target="viewport"><div class="pvc-data-grid__spacer"></div>${rowsHtml}</div></div></div>
     <p data-pathogen--data-grid-target="paginationStatus" role="status" data-loading-text="Loading" data-loaded-text="%{count} loaded" data-end-text="All %{count} loaded" data-fetch-error-text="Try again" data-mismatch-text="Refresh"></p>
     <button hidden data-pathogen--data-grid-target="paginationRetry">Retry</button>
     </div>`;
@@ -159,5 +161,57 @@ describe("virtual keyboard navigation after scrolling away from focus", () => {
     releaseRefetch();
     await vi.waitFor(() => expect(activeRow()).toBe(20));
     expect(document.activeElement.textContent).toBe("Row 20");
+  });
+});
+
+describe("virtual roving tabindex", () => {
+  const tabStops = () => document.querySelectorAll('[role="grid"] [tabindex="0"]');
+
+  it("keeps one tab stop after the server's active row scrolls out and back", async () => {
+    // An exhausted cursor grid keeps every row cached, so row 1 returns as the same node.
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(rowsPayload(0, 0));
+    await start({ mode: "cursor", count: 40, cursor: "" });
+    expect(tabStops()).toHaveLength(1);
+
+    await wheelTo(ROW_HEIGHT);
+    expect(tabStops()).toHaveLength(1);
+    await wheelTo(0);
+
+    expect(tabStops()).toHaveLength(1);
+  });
+
+  it("normalizes mounted cells when the server rendered no tab stop", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(rowsPayload(0, 0));
+    await start({ mode: "cursor", count: 4, cursor: "", serverTabStop: false });
+    const button = document.createElement("button");
+    cellAt(2).append(button);
+
+    cellAt(2).focus();
+
+    expect(tabStops()).toHaveLength(1);
+    expect(document.activeElement).toBe(cellAt(2));
+    expect(button.tabIndex).toBe(-1);
+  });
+
+  it("keeps one tab stop when fetched fragments arrive marked active", async () => {
+    const activeRow = (index) =>
+      `<div role="row" aria-rowindex="${index + 2}" data-pvc-data-grid-global-row-index="${index}">
+      <div role="gridcell" tabindex="0" data-pathogen--data-grid-active="true" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-row-index="${index + 1}" data-pathogen--data-grid-column-index="0"><button type="button">Edit ${index + 1}</button></div></div>`;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const page = Number(new URL(url).searchParams.get("page"));
+      const start = (page - 1) * 4;
+      return {
+        ok: true,
+        json: async () => ({ rows: [0, 1, 2, 3].map((i) => ({ index: start + i, html: activeRow(start + i) })) }),
+      };
+    });
+    await start({ mode: "offset", total: 40 });
+    cellAt(1).focus();
+
+    await wheelTo(10 * ROW_HEIGHT);
+    await vi.waitFor(() => expect(cellAt(11)?.textContent).toBe("Edit 11"));
+
+    expect(tabStops()).toHaveLength(1);
+    expect(document.querySelectorAll('[role="grid"] button:not([tabindex="-1"])')).toHaveLength(0);
   });
 });

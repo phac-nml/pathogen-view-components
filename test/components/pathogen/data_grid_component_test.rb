@@ -406,6 +406,27 @@ module Pathogen
       assert_selector 'td[data-pathogen--data-grid-has-interactive="true"]'
     end
 
+    test 'declarative interactive: true column removes its widgets from the tab order' do
+      render_inline(Pathogen::DataGridComponent.new(virtual: true, rows: [{ id: 'S-1' }, { id: 'S-2' }])) do |grid|
+        grid.with_column('Action', interactive: true) do |row|
+          ActionController::Base.helpers.button_tag("Edit #{row[:id]}", type: 'button')
+        end
+      end
+
+      assert_selector 'div[role="gridcell"][data-pathogen--data-grid-has-interactive="true"]', count: 2
+      assert_selector 'div[role="gridcell"] button[tabindex="-1"]', count: 2
+      assert_no_selector 'div[role="gridcell"] button:not([tabindex])'
+    end
+
+    test 'declarative interactive: true column keeps plain text escaped' do
+      render_inline(Pathogen::DataGridComponent.new(rows: [{ name: '<b>Alpha</b>' }])) do |grid|
+        grid.with_column('Action', key: :name, interactive: true)
+      end
+
+      assert_selector 'td[data-pathogen--data-grid-has-interactive="true"]', text: '<b>Alpha</b>'
+      assert_no_selector 'td b'
+    end
+
     # rubocop:disable-next Metrics/BlockLength
     test 'renders live region, metadata warning, and footer slots outside scroll container' do
       render_inline(Pathogen::DataGridComponent.new(
