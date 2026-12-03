@@ -142,6 +142,47 @@ export function pageCell(map, rowIndex, columnIndex, direction, pageSize) {
 }
 
 /**
+ * Returns the logical coordinate a navigation key moves to in a virtual grid.
+ *
+ * Virtual grids cannot derive adjacency from rendered or cached cells: rows
+ * outside the cache window are absent, so scanning for the "next cell" skips
+ * to whichever row happens to be cached. Coordinates are computed from the
+ * grid's extent instead; the caller materializes the target cell.
+ *
+ * Row 0 is the header row and data rows are 1..totalRows.
+ * @returns {{ rowIndex: number, columnIndex: number } | null}
+ */
+export function nextVirtualCoordinate({ rowIndex, columnIndex, event, totalRows, lastColumnIndex, pageSize }) {
+  const modifier = event.ctrlKey || event.metaKey;
+  const at = (row, column) => ({ rowIndex: row, columnIndex: column });
+  const page = Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 1;
+
+  if (modifier && event.key === "Home") return at(0, 0);
+  if (modifier && event.key === "End") return totalRows > 0 ? at(totalRows, lastColumnIndex) : null;
+
+  switch (event.key) {
+    case "ArrowRight":
+      return columnIndex < lastColumnIndex ? at(rowIndex, columnIndex + 1) : null;
+    case "ArrowLeft":
+      return columnIndex > 0 ? at(rowIndex, columnIndex - 1) : null;
+    case "ArrowDown":
+      return rowIndex < totalRows ? at(rowIndex + 1, columnIndex) : null;
+    case "ArrowUp":
+      return rowIndex > 0 ? at(rowIndex - 1, columnIndex) : null;
+    case "Home":
+      return at(rowIndex, 0);
+    case "End":
+      return at(rowIndex, lastColumnIndex);
+    case "PageDown":
+      return totalRows > 0 ? at(Math.min(totalRows, Math.max(rowIndex, 1) + page), columnIndex) : null;
+    case "PageUp":
+      return rowIndex > 0 ? at(Math.max(1, rowIndex - page), columnIndex) : null;
+    default:
+      return null;
+  }
+}
+
+/**
  * Returns the next cell for an arrow/Home/End/Page keyboard event.
  * @param {HTMLElement} activeCell
  * @param {KeyboardEvent} event
