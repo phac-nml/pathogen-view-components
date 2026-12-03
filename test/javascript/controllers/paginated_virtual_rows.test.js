@@ -223,6 +223,36 @@ describe("paginated virtual rows", () => {
     expect(cell.querySelector("button")).not.toBeNull();
   });
 
+  it("reuses a row's placeholder across renders until the row leaves the rendered range", () => {
+    const rows = buildPagination();
+    const cloneNode = vi.spyOn(Node.prototype, "cloneNode");
+
+    const placeholder = rows.rowAt(40);
+    expect(rows.rowAt(40)).toBe(placeholder);
+    expect(cloneNode).toHaveBeenCalledTimes(1);
+
+    rows.afterRender(30, 50, 10);
+    expect(rows.rowAt(40)).toBe(placeholder);
+
+    rows.afterRender(400, 420, 10);
+    const rebuilt = rows.rowAt(40);
+    expect(rebuilt).not.toBe(placeholder);
+    expect(rebuilt.getAttribute("aria-rowindex")).toBe("42");
+  });
+
+  it("drops a row's placeholder once the real row arrives", async () => {
+    const requests = mockPageRequests();
+    const rows = buildPagination({ visibleRange: () => ({ startIndex: 40, endIndex: 60 }) });
+    const placeholder = rows.rowAt(40);
+
+    rows.flushRange(40, 60);
+    completePage(requests, 3);
+    await settle();
+
+    expect(rows.rowAt(40)).not.toBe(placeholder);
+    expect(rows.rowAt(40).textContent).toContain("Sample 41");
+  });
+
   it("fetches once after scrolling settles even when a native scrollend follows", async () => {
     vi.useFakeTimers();
     mockPageRequests();
