@@ -68,6 +68,36 @@ export function buildRowsUrl({ url, origin = window.location.origin, searchParam
   return requestUrl;
 }
 
+// Client errors mean the request itself can no longer succeed: the query or
+// cursor no longer matches (400/409/410/422) or the session ended (401/403).
+// Retrying them is futile; the user needs a fresh result set.
+const REFRESH_REQUIRED_STATUSES = new Set([400, 401, 403, 409, 410, 422]);
+
+export function rowsError(message, refreshRequired) {
+  const error = new Error(message);
+  error.refreshRequired = refreshRequired;
+  return error;
+}
+
+// Fetches and decodes a rows payload, classifying failures for recovery.
+export async function fetchRowsPayload(fetchFn, url, signal) {
+  const response = await fetchFn(url, { headers: { Accept: "application/json" }, signal });
+  if (!response.ok) {
+    throw rowsError(
+      `Failed to fetch virtual grid rows (status ${response.status})`,
+      REFRESH_REQUIRED_STATUSES.has(response.status),
+    );
+  }
+
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    // An expired session typically redirects to an HTML sign-in page.
+    throw rowsError("The virtual grid rows response was not JSON.", true);
+  }
+}
+
 // Deduplicates concurrent requests for the same key, clearing the entry once settled.
 export function trackInFlight(map, key, start) {
   if (map.has(key)) return map.get(key);
@@ -198,16 +228,7 @@ export class PaginatedRowSource {
     });
 
     try {
-      const response = await this.#fetchFn(requestUrl.toString(), {
-        headers: { Accept: "application/json" },
-        signal,
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch virtual grid rows (status ${response.status})`);
-      }
-
-      const payload = await response.json();
+      const payload = await fetchRowsPayload(this.#fetchFn, requestUrl.toString(), signal);
       if (signal?.aborted) return { rows: new Map(), aborted: true };
 
       const rows = this.#parseRows(payload);
