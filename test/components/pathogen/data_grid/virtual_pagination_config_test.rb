@@ -88,6 +88,42 @@ module Pathogen
         end
       end
 
+      test 'rejects page sizes and row offsets that are not whole numbers' do
+        ['20abc', 1.5, '3.5', 'abc', true].each do |malformed|
+          assert_raises(ArgumentError, "page_size #{malformed.inspect}") do
+            VirtualPaginationConfig.build({ rows_url: '/rows', total_count: 1, page_size: malformed },
+                                          default_page_size: 20)
+          end
+          assert_raises(ArgumentError, "row_offset #{malformed.inspect}") do
+            VirtualPaginationConfig.build({ rows_url: '/rows', total_count: 1, row_offset: malformed },
+                                          default_page_size: 20)
+          end
+        end
+
+        config = VirtualPaginationConfig.build({ rows_url: '/rows', total_count: 1, page_size: '40', row_offset: '5' },
+                                               default_page_size: 20)
+        assert_equal [40, 5], [config.page_size, config.row_offset]
+      end
+
+      test 'accepts only relative or http(s) urls' do
+        ['/rows', 'rows.json', 'https://example.test/rows?page=1'].each do |url|
+          config = VirtualPaginationConfig.build(
+            { mode: :cursor, rows_url: url, refresh_url: url }, default_page_size: 20
+          )
+          assert_equal url, config.rows_url
+        end
+
+        ['javascript:alert(1)', 'data:text/html,<p>x</p>', 'http://exa mple.test/'].each do |url|
+          assert_raises(ArgumentError, "rows_url #{url}") do
+            VirtualPaginationConfig.build({ mode: :cursor, rows_url: url }, default_page_size: 20)
+          end
+          assert_raises(ArgumentError, "refresh_url #{url}") do
+            VirtualPaginationConfig.build({ mode: :cursor, rows_url: '/rows', refresh_url: url },
+                                          default_page_size: 20)
+          end
+        end
+      end
+
       test 'validates cursor-only invariants' do
         assert_raises(ArgumentError) do
           VirtualPaginationConfig.build(
