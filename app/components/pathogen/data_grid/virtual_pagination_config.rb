@@ -19,7 +19,7 @@ module Pathogen
           row_offset = row_offset!(values)
           search_params = search_params!(values)
           next_cursor = cursor!(values, mode:, row_offset:)
-          refresh_url = value(values, :refresh_url).presence
+          refresh_url = url!(value(values, :refresh_url).presence, :refresh_url)
 
           Config.new(mode:, total_count:, rows_url:, page_size:, row_offset:, search_params:, next_cursor:,
                      refresh_url:)
@@ -55,21 +55,42 @@ module Pathogen
           rows_url = value(values, :rows_url)
           raise ArgumentError, 'virtual_pagination requires rows_url' if rows_url.blank?
 
-          rows_url
+          url!(rows_url, :rows_url)
+        end
+
+        # rows_url responses are inserted as HTML and refresh_url becomes a link,
+        # so only relative and http(s) URLs are accepted. The browser also
+        # refuses rows from another origin.
+        def url!(url, key)
+          return if url.nil?
+
+          scheme = URI.parse(url.to_s).scheme
+          return url if scheme.nil? || %w[http https].include?(scheme.downcase)
+
+          raise ArgumentError, "virtual_pagination #{key} must be a relative or http(s) URL"
+        rescue URI::InvalidURIError
+          raise ArgumentError, "virtual_pagination #{key} must be a relative or http(s) URL"
         end
 
         def positive_integer!(values, key, default = nil)
-          parsed = value(values, key, default).to_i
-          return parsed if parsed.positive?
+          parsed = whole_number(value(values, key, default))
+          return parsed if parsed&.positive?
 
           raise ArgumentError, "virtual_pagination requires a positive #{key}"
         end
 
         def row_offset!(values)
-          row_offset = value(values, :row_offset, 0).to_i
-          raise ArgumentError, 'virtual_pagination requires a non-negative row_offset' if row_offset.negative?
+          row_offset = whole_number(value(values, :row_offset, 0))
+          return row_offset if row_offset && !row_offset.negative?
 
-          row_offset
+          raise ArgumentError, 'virtual_pagination requires a non-negative row_offset'
+        end
+
+        # "20abc".to_i and 1.9.to_i would silently become 20 and 1.
+        def whole_number(raw)
+          return raw if raw.is_a?(Integer)
+
+          Integer(raw, 10, exception: false) if raw.is_a?(String)
         end
 
         def cursor!(values, mode:, row_offset:)
