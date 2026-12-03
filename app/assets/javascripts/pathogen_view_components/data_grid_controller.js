@@ -482,7 +482,14 @@ export default class extends Controller {
       },
       { signal },
     );
-    document.addEventListener("turbo:before-cache", () => this.#teardown(), { signal });
+    document.addEventListener(
+      "turbo:before-cache",
+      () => {
+        this.#teardown();
+        this.#resumeIfStillConnected();
+      },
+      { signal },
+    );
     this.element.addEventListener("keydown", (event) => this.handleKeydown(event), {
       signal,
       capture: true,
@@ -545,6 +552,20 @@ export default class extends Controller {
         passive: true,
       },
     );
+  }
+
+  // Teardown restores server markup for Turbo's snapshot. Usually the page is
+  // then replaced and Stimulus disconnects this controller, but a morph
+  // refresh or a permanent element keeps it in the document, and Stimulus
+  // would never call connect() again.
+  #resumeIfStillConnected() {
+    const resume = () => {
+      document.removeEventListener("turbo:render", resume);
+      document.removeEventListener("turbo:load", resume);
+      if (this.element.isConnected && !this.#abortController) this.connect();
+    };
+    document.addEventListener("turbo:render", resume);
+    document.addEventListener("turbo:load", resume);
   }
 
   #isVirtual() {
