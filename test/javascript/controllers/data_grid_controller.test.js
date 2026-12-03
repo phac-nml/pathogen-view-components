@@ -2018,6 +2018,30 @@ describe("data_grid_controller (virtual mode)", () => {
     fetchSpy.mockRestore();
   });
 
+  it("sizes the scroll range before restoring a row offset so the browser does not clamp it", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => ({ rows: [] }) });
+    document.body.innerHTML = virtualPaginatedGridHTML({ totalRows: 5000, seedRows: 20, rowOffset: 20 });
+    const scrollContainer = document.querySelector('[data-pathogen--data-grid-target="scrollContainer"]');
+    const spacer = scrollContainer.querySelector(".pvc-data-grid__spacer");
+    let scrollTop = 0;
+    Object.defineProperty(scrollContainer, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(scrollContainer, "clientWidth", { configurable: true, value: 400 });
+    Object.defineProperty(scrollContainer, "scrollTop", {
+      configurable: true,
+      get: () => scrollTop,
+      // A browser clamps scrollTop to the scrollable height.
+      set: (value) => {
+        scrollTop = Math.max(0, Math.min(value, (Number.parseFloat(spacer.style.height) || 0) - 200));
+      },
+    });
+
+    application = Application.start();
+    application.register("pathogen--data-grid", DataGridController);
+    await flush();
+
+    expect(scrollContainer.scrollTop).toBe(800);
+  });
+
   it("clears the pagination error after a successful page load", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
       const requestUrl = new URL(url);
