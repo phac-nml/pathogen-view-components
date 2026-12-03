@@ -5,6 +5,7 @@ export class PaginationStatusPresenter {
   #retry;
   #refresh;
   #virtualStatusMessage;
+  #formatters = null;
 
   constructor({ grid, status, position, retry, refresh, virtualStatusMessage }) {
     this.#grid = grid;
@@ -74,8 +75,30 @@ export class PaginationStatusPresenter {
 
   // Fills %{token} placeholders the server left in the template. The token names
   // are the contract shared with PaginationStatusComponent#message (Ruby side).
+  // A counted message may also carry one template per plural category, such as
+  // data-loaded-text-one, chosen with the page language's plural rules.
   message(key, values = {}) {
-    const template = this.#status?.dataset[key] || "";
-    return template.replace(/%\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
+    const dataset = this.#status?.dataset || {};
+    const template = this.#pluralTemplate(dataset, key, values.count) || dataset[key] || "";
+    return template.replace(/%\{(\w+)\}/g, (_, name) => this.#formatValue(values[name]));
+  }
+
+  #pluralTemplate(dataset, key, count) {
+    if (typeof count !== "number") return null;
+
+    const category = this.#intl().plural.select(count);
+    return dataset[`${key}${category[0].toUpperCase()}${category.slice(1)}`] || null;
+  }
+
+  #formatValue(value) {
+    return typeof value === "number" ? this.#intl().number.format(value) : String(value ?? "");
+  }
+
+  #intl() {
+    if (!this.#formatters) {
+      const locale = this.#status?.closest("[lang]")?.lang || undefined;
+      this.#formatters = { plural: new Intl.PluralRules(locale), number: new Intl.NumberFormat(locale) };
+    }
+    return this.#formatters;
   }
 }
