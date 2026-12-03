@@ -36,7 +36,7 @@ async function start({ count = 4, cursor = "next", footer = true, position = tru
     }
     </div><button id="after">After</button>`;
   Object.defineProperties(target("scrollContainer"), {
-    clientHeight: { value: height },
+    clientHeight: typeof height === "function" ? { get: height } : { value: height },
     clientWidth: { value: 100 },
     scrollHeight: { value: 160 },
   });
@@ -82,6 +82,54 @@ describe("cursor grid interactions", () => {
     ]);
     expect(target("paginationPosition").textContent).toBe("Rows 1–15 · 16 loaded");
     expect(document.activeElement).toBe(document.querySelector("#after"));
+  });
+
+  function endlessBatches() {
+    let batch = 1;
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      batch += 1;
+      return response((batch - 1) * 4, 4, `c${batch * 4}`);
+    });
+  }
+  const spacerHeight = () => Number.parseFloat(document.querySelector(".pvc-data-grid__spacer").style.height) || 160;
+
+  it("stops automatic filling once a container with no height bound outgrows the window", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    endlessBatches();
+    // An unbounded container is always exactly as tall as its rows.
+    await start({ height: spacerHeight });
+
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining("height bound")));
+    const loaded = target("grid").dataset.pvcDataGridLoadedCount;
+    await settle();
+    await settle();
+
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe(loaded);
+    expect(Number(loaded) * 40).toBeLessThanOrEqual(window.innerHeight + 4 * 40);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    // Keyboard loading at the edge still works, one batch per request.
+    const last = cell(Number(loaded));
+    controller.element.querySelector('[tabindex="0"]').focus();
+    key(document.activeElement, "End", { ctrlKey: true });
+    expect(document.activeElement).toBe(last);
+    key(last, "ArrowDown");
+    await vi.waitFor(() => expect(target("grid").dataset.pvcDataGridLoadedCount).toBe(String(Number(loaded) + 4)));
+    await settle();
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe(String(Number(loaded) + 4));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps filling a compact grid that grows up to its maximum height", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    endlessBatches();
+    await start({ height: () => Math.min(spacerHeight(), 400) });
+
+    await vi.waitFor(() => expect(Number(target("grid").dataset.pvcDataGridLoadedCount)).toBeGreaterThanOrEqual(12));
+    await settle();
+
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("12");
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("stops filling an underfilled viewport when the cursor is exhausted", async () => {
