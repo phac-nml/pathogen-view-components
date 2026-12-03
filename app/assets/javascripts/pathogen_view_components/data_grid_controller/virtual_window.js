@@ -111,7 +111,9 @@ export function renderVirtualWindow({
     }
   }
 
-  if (!didRestoreCellFocus && !pendingFocus) ensureFocusableCell();
+  // Rows above this one are overscan or partly under the sticky header.
+  const firstVisibleIndex = Math.min(rowSource.totalRows - 1, Math.ceil(scrollTop / rowHeight));
+  if (!didRestoreCellFocus && !pendingFocus) ensureFocusableCell(firstVisibleIndex);
 
   rowSource.afterRender?.(startIndex, endIndex, rowOverscan * 2);
   return true;

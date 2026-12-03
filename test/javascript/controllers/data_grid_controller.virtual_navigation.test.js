@@ -397,3 +397,36 @@ describe("layout reads while scrolling", () => {
     expect(offsetHeight.count).toBe(1);
   });
 });
+
+describe("returning to the grid with Tab", () => {
+  beforeEach(() => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const page = Number(new URL(url).searchParams.get("page"));
+      return rowsPayload((page - 1) * 4, 4);
+    });
+  });
+
+  const tabStop = () => document.querySelector('[role="grid"] [tabindex="0"]');
+
+  it("makes the first fully visible row the tab stop once the user has scrolled away", async () => {
+    await start({ mode: "offset", total: 400 });
+    cellAt(1).focus();
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+
+    // Row 201 is partly scrolled under the header; row 202 is the first fully visible.
+    await wheelTo(200 * ROW_HEIGHT + 10);
+
+    await vi.waitFor(() => expect(Number(tabStop().getAttribute("data-pathogen--data-grid-row-index"))).toBe(202));
+  });
+
+  it("keeps the scroll padding clear of the sticky header for browser focus scrolling", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () {
+      return this.classList.contains("pvc-data-grid__row--header") ? 36 : 0;
+    });
+    await start({ mode: "offset", total: 400, header: true });
+
+    expect(target("scrollContainer").style.getPropertyValue("--pvc-data-grid-header-height")).toBe("36px");
+  });
+});
