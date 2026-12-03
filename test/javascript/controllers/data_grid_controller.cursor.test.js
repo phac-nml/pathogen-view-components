@@ -141,6 +141,19 @@ describe("cursor grid interactions", () => {
     expect(target("viewport").querySelector(".pvc-data-grid__spacer").style.height).toBe("240px");
   });
 
+  it("never reports a supplied total below the rows already loaded", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response(4, 4, "later"));
+    await start({ total: 6 });
+    cell(1).focus();
+    key(cell(1), "End", { ctrlKey: true });
+    key(cell(4), "ArrowDown");
+    await settle();
+
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("8");
+    expect(target("grid").getAttribute("aria-rowcount")).toBe("9");
+    expect(target("paginationPosition").textContent).toBe("Rows 4–5 of 8");
+  });
+
   it("preserves the known total when a loaded cursor session is snapshotted and reconnected", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(response(4, 4, "later"));
     await start({ total: 1000 });

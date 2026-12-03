@@ -434,7 +434,23 @@ module Pathogen
     private
 
     def normalize_virtual_pagination(config)
-      DataGrid::VirtualPaginationConfig.build(config, default_page_size: DEFAULT_VIRTUAL_PAGE_SIZE)
+      pagination = DataGrid::VirtualPaginationConfig.build(config, default_page_size: DEFAULT_VIRTUAL_PAGE_SIZE)
+      return pagination unless pagination&.mode == :cursor
+
+      normalize_cursor_first_batch(pagination)
+    end
+
+    # The first batch seeds the cursor session: it must be continuable, and a
+    # supplied total can never be smaller than the rows already shown.
+    def normalize_cursor_first_batch(pagination)
+      loaded = @rows.size
+      if loaded.zero? && pagination.next_cursor
+        raise ArgumentError, 'cursor pagination requires rows when next_cursor is present'
+      end
+      raise ArgumentError, 'cursor pagination first batch cannot exceed page_size' if loaded > pagination.page_size
+      return pagination if pagination.total_count.nil? || pagination.total_count >= loaded
+
+      pagination.with(total_count: loaded)
     end
 
     def table_aria_attributes

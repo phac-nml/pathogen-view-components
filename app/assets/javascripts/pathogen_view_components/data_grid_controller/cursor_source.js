@@ -86,10 +86,14 @@ export class CursorRowSource {
   async #request(checkpoint, signal) {
     const cursor = checkpoint ? checkpoint.cursor : this.#nextCursor;
     const start = checkpoint ? checkpoint.start : this.totalRows;
+    // The server-rendered first batch has no cursor; restoring it is a fresh
+    // first request, so ask for exactly the rows it held. Continuations keep
+    // the page size their signed cursor was issued for.
+    const limit = checkpoint && checkpoint.cursor === null ? checkpoint.count : this.pageSize;
     const url = buildRowsUrl({
       url: this.#options.url,
       searchParams: this.#options.searchParams,
-      params: { page: null, cursor, limit: this.pageSize },
+      params: { page: null, cursor, limit },
     });
     const response = await fetch(url.toString(), { headers: { Accept: "application/json" }, signal });
     if (!response.ok) {
