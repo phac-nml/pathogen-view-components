@@ -714,19 +714,29 @@ export default class extends Controller {
       this.errorMessageTarget.textContent = resolvedMessage;
     }
 
+    // The error hides the grid; focus inside it would fall back to the page.
+    const gridHadFocus = this.hasGridTarget && this.gridTarget.contains(document.activeElement);
     if (this.hasGridTarget) {
       this.gridTarget.setAttribute("aria-busy", "false");
     }
 
     this.element.dataset.pvcDataGridState = "error";
     this.errorStateTarget.hidden = false;
+    if (gridHadFocus) {
+      this.errorStateTarget.tabIndex = -1;
+      this.errorStateTarget.focus();
+    }
   }
 
   #hideErrorState() {
     if (!this.hasErrorStateTarget) return;
 
+    const errorHadFocus = this.errorStateTarget.contains(document.activeElement);
     delete this.element.dataset.pvcDataGridState;
     this.errorStateTarget.hidden = true;
+    // The host may have replaced the rows while the error was shown.
+    const cell = errorHadFocus ? this.#activeCell() : null;
+    if (cell) this.#focusCell(cell);
 
     const defaultMessage = this.#errorStateMessage(null);
     if (defaultMessage && this.hasErrorMessageTarget) {
