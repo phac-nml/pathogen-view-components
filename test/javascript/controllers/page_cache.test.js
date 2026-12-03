@@ -20,7 +20,10 @@ import { CenterColumnWindow } from "../../../app/assets/javascripts/pathogen_vie
 const fullPage = (page, pageSize = 20) => ({
   rows: Array.from({ length: pageSize }, (_, offset) => {
     const index = (page - 1) * pageSize + offset;
-    return { index, html: `<div role="row" data-pvc-data-grid-global-row-index="${index}">Row ${index}</div>` };
+    return {
+      index,
+      html: `<div role="row" aria-rowindex="${index + 2}" data-pvc-data-grid-global-row-index="${index}">Row ${index}</div>`,
+    };
   }),
 });
 
@@ -88,7 +91,7 @@ describe("page_cache", () => {
       rows: [
         {
           index: 20,
-          html: '<div role="row" data-pvc-data-grid-global-row-index="20"><div role="gridcell">Alpha</div></div>',
+          html: '<div role="row" aria-rowindex="22" data-pvc-data-grid-global-row-index="20"><div role="gridcell">Alpha</div></div>',
         },
       ],
     });
@@ -369,7 +372,7 @@ describe("page_cache", () => {
       rows: [
         {
           index: 5,
-          html: '<div role="row" data-pvc-data-grid-global-row-index="5"><div role="gridcell">Row</div></div>',
+          html: '<div role="row" aria-rowindex="7" data-pvc-data-grid-global-row-index="5"><div role="gridcell">Row</div></div>',
         },
         { index: 6, html: "<span>not a row</span>" },
       ],
