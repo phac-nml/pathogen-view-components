@@ -179,6 +179,12 @@ export default class extends Controller {
       return;
     }
 
+    // Space on a cell would scroll the container a page while focus stays put.
+    if (event.key === " " && event.target === activeCell) {
+      event.preventDefault();
+      return;
+    }
+
     if (!NAVIGATION_KEYS.has(event.key)) return;
 
     if (this.#navigateCursorBoundary(event, activeCell)) return;
