@@ -138,3 +138,25 @@ describe("PaginatedRowSource.fetchPage error handling", () => {
     await expect(source.fetchPage(1)).rejects.toThrow(/network down/);
   });
 });
+
+describe("PaginatedRowSource page coverage", () => {
+  const row = (index) => ({
+    index,
+    html: `<div role="row" data-pvc-data-grid-global-row-index="${index}">R${index}</div>`,
+  });
+  const sourceReturning = (rows) =>
+    makeSource({ pageSize: 4, totalRows: 10, fetchFn: async () => ({ ok: true, json: async () => ({ rows }) }) });
+
+  it("accepts a full page and a short final page", async () => {
+    await expect(sourceReturning([4, 5, 6, 7].map(row)).fetchPage(2)).resolves.toMatchObject({ aborted: false });
+    await expect(sourceReturning([8, 9].map(row)).fetchPage(3)).resolves.toMatchObject({ aborted: false });
+  });
+
+  it.each([
+    ["an empty page", []],
+    ["a short page before the end", [4, 5].map(row)],
+    ["rows from another page", [40, 41, 42, 43].map(row)],
+  ])("rejects %s as refresh required", async (_label, rows) => {
+    await expect(sourceReturning(rows).fetchPage(2)).rejects.toMatchObject({ refreshRequired: true });
+  });
+});

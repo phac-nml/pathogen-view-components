@@ -9,6 +9,8 @@ export class PaginatedVirtualRows {
   #placeholderTemplate;
   #fetchAbort = new AbortController();
   #failedPages = new Set();
+  // Pages whose failure no retry can fix; scrolling must not re-request them.
+  #refreshFailedPages = new Set();
   #fetchTimerId = null;
   #cellSelector;
   #rowHeight;
@@ -68,6 +70,7 @@ export class PaginatedVirtualRows {
   }
 
   retry() {
+    this.#refreshFailedPages.clear();
     return this.#fetchPages([...this.#failedPages]);
   }
 
@@ -118,7 +121,10 @@ export class PaginatedVirtualRows {
     if (this.#fetchAbort.signal.aborted || startIndex < 0 || endIndex <= startIndex) return;
 
     const missingPages = this.#source.missingPagesForRange(startIndex, endIndex);
-    return this.#fetchPages(missingPages.filter((page) => !this.#cursorMode || !this.#failedPages.has(page)));
+    // Cursor loading pauses on any failure; offset pages retry transient
+    // failures as the user scrolls, but never ones that need a refresh.
+    const paused = this.#cursorMode ? this.#failedPages : this.#refreshFailedPages;
+    return this.#fetchPages(missingPages.filter((page) => !paused.has(page)));
   }
 
   #fetchPages(pages) {
@@ -135,6 +141,7 @@ export class PaginatedVirtualRows {
             if (signal.aborted || result.aborted) return;
 
             this.#failedPages.delete(page);
+            this.#refreshFailedPages.delete(page);
             const evicted = this.#evictRows();
             if (result.cacheChanged || evicted) this.#onCacheChanged();
             this.#onRowsChanged({ hasPageErrors: this.#failedPages.size > 0 });
@@ -150,6 +157,7 @@ export class PaginatedVirtualRows {
             if (signal.aborted || error.name === "AbortError") return;
 
             this.#failedPages.add(page);
+            if (error.refreshRequired) this.#refreshFailedPages.add(page);
             this.#handleError(error);
           })
           .finally(() => {

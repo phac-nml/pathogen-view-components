@@ -238,3 +238,21 @@ describe("cursor edge navigation while the next batch fails", () => {
     expect(fetch).toHaveBeenCalledTimes(requests);
   });
 });
+
+describe("offset pages that no longer match the result", () => {
+  it("reports an empty page once instead of refetching it on every scroll", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => ({ ok: true, json: async () => ({ rows: [] }) }));
+    await start({ mode: "offset", total: 100 });
+
+    await wheelTo(40 * ROW_HEIGHT);
+    await vi.waitFor(() => expect(target("paginationStatus").textContent).toBe("Try again"));
+    const requests = fetch.mock.calls.length;
+
+    for (let jiggle = 1; jiggle <= 3; jiggle += 1) await wheelTo(40 * ROW_HEIGHT + jiggle);
+
+    expect(fetch).toHaveBeenCalledTimes(requests);
+    expect(target("paginationRetry").hidden).toBe(false);
+  });
+});
