@@ -2192,6 +2192,17 @@
   background-color: var(--pvc-data-grid-border-color);
   pointer-events: none;
 }
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] {
+  --pvc-data-grid-horizontal-sticky: 0;
+}
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] [data-sticky-cell] {
+  left: auto;
+}
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] [role="gridcell"][data-sticky-cell],
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] .pvc-data-grid__lane--pinned {
+  position: relative;
+  left: auto;
+}
 @container pvc-data-grid (width < 48rem) {
   .pvc-data-grid__scroll {
     --pvc-data-grid-horizontal-sticky: 0;

@@ -157,7 +157,7 @@ describe("data_grid_controller horizontal virtualization", () => {
     vi.unstubAllGlobals();
   });
 
-  const mountGrid = async ({ columnOverscan = 0, horizontalSticky = true } = {}) => {
+  const mountGrid = async ({ columnOverscan = 0, horizontalSticky = true, clientWidth = 320 } = {}) => {
     document.body.innerHTML = virtualLaneGridHTML(30, {
       columnWidths: [120, 160, 160, 160],
       pinnedCount: 1,
@@ -167,7 +167,7 @@ describe("data_grid_controller horizontal virtualization", () => {
     const scrollContainer = document.querySelector('[data-pathogen--data-grid-target="scrollContainer"]');
     scrollContainer.style.setProperty("--pvc-data-grid-horizontal-sticky", horizontalSticky ? "1" : "0");
     Object.defineProperty(scrollContainer, "clientHeight", { configurable: true, value: 200 });
-    Object.defineProperty(scrollContainer, "clientWidth", { configurable: true, value: 320 });
+    Object.defineProperty(scrollContainer, "clientWidth", { configurable: true, value: clientWidth });
     Object.defineProperty(scrollContainer, "scrollTop", { configurable: true, writable: true, value: 0 });
     Object.defineProperty(scrollContainer, "scrollLeft", { configurable: true, writable: true, value: 0 });
 
@@ -250,6 +250,23 @@ describe("data_grid_controller horizontal virtualization", () => {
     await vi.advanceTimersByTimeAsync(160);
     expect(document.querySelectorAll('[role="row"]')).toHaveLength(31);
     expect(visibleCenterColumns(bodyCenterLane)).toEqual([1, 2, 3]);
+  });
+
+  it("releases pinning while the pinned columns would fill more than half the width", async () => {
+    vi.useFakeTimers();
+    const { scrollContainer } = await mountGrid({ clientWidth: 200 });
+    expect(scrollContainer.hasAttribute("data-pvc-data-grid-pinned-overflow")).toBe(true);
+
+    Object.defineProperty(scrollContainer, "clientWidth", { configurable: true, value: 400 });
+    window.dispatchEvent(new Event("resize"));
+    await vi.advanceTimersByTimeAsync(160);
+    expect(scrollContainer.hasAttribute("data-pvc-data-grid-pinned-overflow")).toBe(false);
+  });
+
+  it("keeps pinning when the pinned columns leave most of the width to scroll", async () => {
+    const { scrollContainer } = await mountGrid();
+
+    expect(scrollContainer.hasAttribute("data-pvc-data-grid-pinned-overflow")).toBe(false);
   });
 
   it("restores all rows and columns after disconnect and reconnect", async () => {

@@ -131,6 +131,7 @@ export class VirtualViewport {
     this.#readColumns();
     this.#rowHeight = measureRowHeight(this.#viewport) || this.#rowHeight;
     this.#measureHeader();
+    this.#fitPinnedColumns();
 
     if (config.rowsUrl && (config.mode === "cursor" || config.totalRows > 0)) {
       this.#pagination = new PaginatedVirtualRows({
@@ -206,6 +207,7 @@ export class VirtualViewport {
       this.#resizeTimer = null;
       this.#rowHeight = measureRowHeight(this.#viewport) || this.#rowHeight;
       this.#measureHeader();
+      this.#fitPinnedColumns();
       this.#resizeSpacer();
       this.#range = EMPTY_RANGE;
       this.#syncScrollAffordance();
@@ -379,6 +381,17 @@ export class VirtualViewport {
     if (this.#scroll instanceof HTMLElement) {
       this.#scroll.style.setProperty("--pvc-data-grid-header-height", `${this.#headerHeight}px`);
     }
+  }
+
+  // Pinned columns wider than half the visible width leave too little room to
+  // scroll the rest, so pinning is released (the CSS reads this attribute the
+  // way it reads the narrow-container query).
+  #fitPinnedColumns() {
+    if (!(this.#scroll instanceof HTMLElement)) return;
+
+    const width = this.#scroll.clientWidth;
+    const overflow = width > 0 && this.#columns.pinnedWidth > width / 2;
+    this.#scroll.toggleAttribute("data-pvc-data-grid-pinned-overflow", overflow);
   }
 
   #headerRow() {

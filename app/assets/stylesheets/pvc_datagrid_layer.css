@@ -218,6 +218,22 @@
   pointer-events: none;
 }
 
+/* Release horizontal pinning when the pinned columns would fill more than half
+ * of the grid's width (measured by the virtual grid). */
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] {
+  --pvc-data-grid-horizontal-sticky: 0;
+}
+
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] [data-sticky-cell] {
+  left: auto;
+}
+
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] [role="gridcell"][data-sticky-cell],
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] .pvc-data-grid__lane--pinned {
+  position: relative;
+  left: auto;
+}
+
 /* Release horizontal pinning when the grid's available width is narrow.
  * Keep header top offsets so vertical scrolling still retains column labels. */
 @container pvc-data-grid (width < 48rem) {
