@@ -150,7 +150,11 @@ export class PaginatedVirtualRows {
   flushRange(startIndex, endIndex) {
     if (this.#fetchAbort.signal.aborted || startIndex < 0 || endIndex <= startIndex) return;
 
-    if (!this.#cursorMode) this.#cancelPagesOutside(this.#source.wantedPagesForRange(startIndex, endIndex));
+    if (!this.#cursorMode) {
+      const wanted = new Set(this.#source.wantedPagesForRange(startIndex, endIndex));
+      this.#cancelPagesOutside(wanted);
+      this.#forgetTransientFailuresOutside(wanted);
+    }
     const missingPages = this.#source.missingPagesForRange(startIndex, endIndex);
     // Cursor loading pauses on any failure; offset pages retry transient
     // failures as the user scrolls, but never ones that need a refresh.
@@ -237,13 +241,23 @@ export class PaginatedVirtualRows {
 
   // A request still in flight for a position the user has left only costs
   // bandwidth and main-thread parsing when it lands, so cancel it.
-  #cancelPagesOutside(wantedPages) {
-    const wanted = new Set(wantedPages);
+  #cancelPagesOutside(wanted) {
     this.#pageAborts.forEach((controller, page) => {
       if (wanted.has(page)) return;
       controller.abort();
       this.#pageAborts.delete(page);
     });
+  }
+
+  // An offset page that failed transiently is requested again when the user
+  // scrolls back to it, so a failure the user has left no longer needs Retry.
+  #forgetTransientFailuresOutside(wanted) {
+    if (this.#failedPages.size === 0) return;
+
+    this.#failedPages.forEach((page) => {
+      if (!wanted.has(page) && !this.#refreshFailedPages.has(page)) this.#failedPages.delete(page);
+    });
+    if (this.#failedPages.size === 0) this.#onRowsChanged({ hasPageErrors: false });
   }
 
   #flushCurrentRange() {

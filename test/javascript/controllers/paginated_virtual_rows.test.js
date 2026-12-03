@@ -282,6 +282,44 @@ describe("paginated virtual rows", () => {
     return requests;
   }
 
+  it("forgets a transient page failure once the user scrolls away from it", async () => {
+    const requests = mockAbortablePageRequests();
+    const onRowsChanged = vi.fn();
+    const rows = buildPagination({ onRowsChanged, handleError: vi.fn() });
+    rows.flushRange(400, 420);
+    requests.get(21).resolve({ ok: false, status: 500 });
+    await settle();
+    [19, 20, 22, 23].forEach((page) => completePage(requests, page));
+    await settle();
+    expect(onRowsChanged).toHaveBeenLastCalledWith({ hasPageErrors: true });
+
+    requests.clear();
+    rows.flushRange(800, 820);
+    expect(onRowsChanged).toHaveBeenLastCalledWith({ hasPageErrors: false });
+
+    await rows.retry();
+    expect(requests.has(21)).toBe(false);
+  });
+
+  it("keeps a refresh-required page failure after scrolling away", async () => {
+    const requests = mockAbortablePageRequests();
+    const onRowsChanged = vi.fn();
+    const rows = buildPagination({ onRowsChanged, handleError: vi.fn() });
+    rows.flushRange(400, 420);
+    requests.get(21).resolve({ ok: false, status: 410 });
+    await settle();
+    [19, 20, 22, 23].forEach((page) => completePage(requests, page));
+    await settle();
+    onRowsChanged.mockClear();
+
+    rows.flushRange(800, 820);
+    expect(onRowsChanged).not.toHaveBeenCalledWith({ hasPageErrors: false });
+
+    requests.clear();
+    rows.retry();
+    expect(requests.has(21)).toBe(true);
+  });
+
   it("cancels in-flight pages that leave the wanted window", async () => {
     const requests = mockAbortablePageRequests();
     const setBusy = vi.fn();
