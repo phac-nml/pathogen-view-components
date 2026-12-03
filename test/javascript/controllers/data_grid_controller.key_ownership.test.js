@@ -101,3 +101,25 @@ describe("F2 toggles widget mode", () => {
     expect(document.activeElement).toBe(cellAt(2, 1));
   });
 });
+
+describe("Space on a focused cell", () => {
+  it.each([[{}], [{ shiftKey: true }]])("does not scroll the grid from a plain cell (%o)", async (modifiers) => {
+    await start();
+    cellAt(1, 0).focus();
+
+    const notPrevented = key(cellAt(1, 0), " ", modifiers);
+
+    expect(notPrevented).toBe(false);
+    expect(document.activeElement).toBe(cellAt(1, 0));
+  });
+
+  it("leaves Space to a focused control inside the cell", async () => {
+    await start();
+    const button = cellAt(2, 1).querySelector("button");
+    cellAt(2, 1).focus();
+    key(cellAt(2, 1), "Enter");
+    expect(document.activeElement).toBe(button);
+
+    expect(key(button, " ")).toBe(true);
+  });
+});
