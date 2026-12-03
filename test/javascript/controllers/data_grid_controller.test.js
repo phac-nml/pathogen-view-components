@@ -132,6 +132,44 @@ describe("data_grid_controller", () => {
     expect(gridRoot.dataset.pvcDataGridState).toBeUndefined();
   });
 
+  it("moves focus from the hidden grid to the error, and back once it clears", () => {
+    const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
+    const errorState = document.querySelector('[data-pathogen--data-grid-target="errorState"]');
+    const secondCell = document.querySelector('[data-pathogen--data-grid-column-index="1"]');
+    secondCell.focus();
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:error", { bubbles: true }));
+    expect(document.activeElement).toBe(errorState);
+    expect(errorState.tabIndex).toBe(-1);
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:clear-error", { bubbles: true }));
+    expect(document.activeElement).toBe(secondCell);
+  });
+
+  it("clears an error safely when the grid's rows were replaced while it showed", () => {
+    const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
+    document.querySelector('[data-pathogen--data-grid-column-index="0"]').focus();
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:error", { bubbles: true }));
+    document.querySelector('[role="grid"] tbody').innerHTML = "";
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:clear-error", { bubbles: true }));
+
+    expect(document.querySelector('[data-pathogen--data-grid-target="errorState"]').hidden).toBe(true);
+  });
+
+  it("leaves focus outside the grid alone when an error appears and clears", () => {
+    const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:error", { bubbles: true }));
+    expect(document.activeElement).toBe(outside);
+
+    gridRoot.dispatchEvent(new CustomEvent("pathogen:data-grid:clear-error", { bubbles: true }));
+    expect(document.activeElement).toBe(outside);
+  });
+
   it("shows horizontal overflow affordance and hint at the starting edge", () => {
     const gridRoot = document.querySelector('[data-controller="pathogen--data-grid"]');
     const scrollContainer = document.querySelector('[data-pathogen--data-grid-target="scrollContainer"]');
