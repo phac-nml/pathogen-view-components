@@ -70,6 +70,10 @@ function rowMatches(row, globalIndex) {
 // pagination params win (a null-valued param is deleted rather than set).
 export function buildRowsUrl({ url, origin = window.location.origin, searchParams, params }) {
   const requestUrl = new URL(url, origin);
+  // Row responses are inserted as HTML, so they may only come from this origin.
+  if (requestUrl.origin !== new URL(origin).origin) {
+    throw rowsError("Rows can only be loaded from the same origin as the page.", true);
+  }
   const base = searchParams instanceof URLSearchParams ? searchParams : new URLSearchParams(searchParams || undefined);
   new Set(base.keys()).forEach((key) => {
     requestUrl.searchParams.delete(key);
