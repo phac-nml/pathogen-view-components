@@ -12,6 +12,7 @@ import { ensureCellFullyVisible } from "pathogen_view_components/data_grid_contr
 
 import {
   activateInteractiveElement,
+  consumesArrowKeys,
   focusInteractiveElement,
   handleInteractiveKeydown,
   hasInteractiveElements,
@@ -152,10 +153,16 @@ export default class extends Controller {
 
     if (event.defaultPrevented) return;
 
-    const isInteractiveTarget = resolveInteractiveTarget(event.target, activeCell) !== null;
-    const isGridEdge = (event.ctrlKey || event.metaKey) && GRID_EDGE_SHORTCUT_KEYS.has(event.key);
+    // Alt combinations and Ctrl/Command with anything but Home/End are browser
+    // and system shortcuts (history, tab switching, line edges); leave them.
+    const commandKey = event.ctrlKey || event.metaKey;
+    const isGridEdge = commandKey && GRID_EDGE_SHORTCUT_KEYS.has(event.key);
+    if (event.altKey || (commandKey && !isGridEdge)) return;
 
-    if (isInteractiveTarget && !isGridEdge) {
+    const isInteractiveTarget = resolveInteractiveTarget(event.target, activeCell) !== null;
+
+    // Text fields own Ctrl/Command+Home and End for caret movement.
+    if (isInteractiveTarget && (!isGridEdge || consumesArrowKeys(event.target))) {
       handleInteractiveKeydown(event, activeCell, {
         exitWidgetMode: (cell) => this.#focusCell(cell),
         moveToInteractiveCell: (cell, direction) => this.#focusAdjacentInteractiveCell(cell, direction),
