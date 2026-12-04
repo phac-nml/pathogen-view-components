@@ -29,7 +29,7 @@
     "@eslint/js": "^10.0.1",
     "@herb-tools/formatter": "^0.11.2",
     "@herb-tools/linter": "^0.11.2",
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/cli": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
