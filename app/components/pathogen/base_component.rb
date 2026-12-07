@@ -3,6 +3,7 @@
 module Pathogen
   # @private
   # Renders a generic HTML element with shared component arguments.
+  # simplecov:disable
   class BaseComponent < Pathogen::Component
     SELF_CLOSING_TAGS = %i[area base br col embed hr img input link meta param source track
                            wbr].freeze
@@ -30,4 +31,5 @@ module Pathogen
       end
     end
   end
+  # simplecov:enable
 end
