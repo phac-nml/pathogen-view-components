@@ -40,7 +40,7 @@
     "chokidar": "^6.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.0.0",
+    "eslint-config-prettier": "^10.1.9",
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "msw": "2.15.0",
