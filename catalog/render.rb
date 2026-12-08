@@ -55,6 +55,7 @@ deferred_preview_templates = %w[
   tabs/turbo_frame_lazy_load
   tooltip/in_context
   tooltip/overview
+  toast/playground
 ].freeze
 
 preview_templates = Dir[File.join(ROOT,
