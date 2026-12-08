@@ -48,6 +48,7 @@ deferred_preview_templates = %w[
   button/accessibility
   button/overview
   button/workflow
+  data_grid/virtual_cursor_scroll
   data_grid/virtual_infinite_scroll
   sidebar/groups_and_rail_flyout
   sidebar/offcanvas
