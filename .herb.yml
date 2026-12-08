@@ -22,6 +22,8 @@ files:
     # sidebar_browser_fixture_test.rb, not authored by hand.
     - "test/browser/fixtures/**/*"
     - "vendor/**/*"
+    - "test-results/**/*"
+    - "playwright-report/**/*"
 
 engine:
   validators:
