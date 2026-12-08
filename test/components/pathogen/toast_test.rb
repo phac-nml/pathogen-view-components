@@ -218,10 +218,10 @@ module Pathogen
 
     test 'passes axe structural checks for status and dialog modes' do
       render_inline(Pathogen::Toast.new(type: :success, message: 'Saved'))
-      assert_axe_structural_accessible rendered_content
+      assert_axe_structural_accessible "<ol>#{rendered_content}</ol>"
 
       render_inline(Pathogen::Toast.new(type: :error, message: 'Failed'))
-      assert_axe_structural_accessible rendered_content
+      assert_axe_structural_accessible "<ol>#{rendered_content}</ol>"
     end
   end
 end
