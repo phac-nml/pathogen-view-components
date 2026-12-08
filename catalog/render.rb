@@ -47,7 +47,11 @@ curated_ids = curated_examples.map { |example| example.fetch(:id) }
 deferred_preview_templates = %w[
   button/accessibility
   button/overview
+  button/workflow
   data_grid/virtual_infinite_scroll
+  sidebar/groups_and_rail_flyout
+  sidebar/offcanvas
+  sidebar/overview
   tabs/turbo_frame_lazy_load
   tooltip/in_context
   tooltip/overview
