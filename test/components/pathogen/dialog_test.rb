@@ -85,7 +85,8 @@ module Pathogen
       render_inline(Pathogen::Dialog.new(title: 'Close')) { 'Content' }
 
       assert_selector 'dialog button[type="button"][aria-label="Close dialog"]' \
-                      '[data-action="click->pathogen--dialog#requestClose"].h-11.w-11', visible: :all
+                      '[data-action="click->pathogen--dialog#requestClose"]' \
+                      '[class*="size-(--pvc-control-size-medium)"]', visible: :all
       assert_selector 'dialog button [aria-hidden="true"] svg[aria-hidden="true"]', visible: :all
     end
 
