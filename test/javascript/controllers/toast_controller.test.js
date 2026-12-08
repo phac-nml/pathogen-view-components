@@ -108,6 +108,9 @@ describe("toast_controller", () => {
     }));
 
   beforeEach(() => {
+    vi.useRealTimers();
+    vi.stubGlobal("requestAnimationFrame", (callback) => setTimeout(() => callback(Date.now()), 16));
+    vi.stubGlobal("cancelAnimationFrame", (id) => clearTimeout(id));
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -122,10 +125,10 @@ describe("toast_controller", () => {
   });
 
   afterEach(async () => {
-    document.body.innerHTML = "";
-    await waitForController();
     application?.stop();
+    document.body.innerHTML = "";
     vi.useRealTimers();
+    await waitForController();
     vi.unstubAllGlobals();
     window.localStorage?.removeItem("pathogen.toast.durationMs");
   });
@@ -867,6 +870,11 @@ describe("toast_controller", () => {
 });
 
 const waitForAnimationFrames = async () => {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(32);
+    return;
+  }
+
   await new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(resolve));
   });
