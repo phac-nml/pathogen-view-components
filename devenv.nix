@@ -24,7 +24,7 @@ lib.mkMerge [
     };
 
   }
-  (lib.mkIf pkgs.stdenv.isLinux {
+  (lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     enterShell = ''
       # add libnss_sss.so.2 to LD_PRELOAD if it exists, to avoid issues with SSSD and NSS
       LIBNSS_SSS_PATH=$(find /lib /usr/lib /lib64 /usr/lib64 -name "libnss_sss.so.2" 2>/dev/null | head -n 1)
