@@ -24,3 +24,9 @@ search:
 
   relative_exclude_method_name_paths:
     - app/components
+
+ignore_unused:
+  # Looked up via string interpolation (t("pathogen.toast.type.#{type}"), etc.),
+  # so the static scanner cannot see the concrete keys as used.
+  - "pathogen.toast.type.*"
+  - "pathogen.toast.settings.options.*"
