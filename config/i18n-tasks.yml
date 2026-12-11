@@ -24,3 +24,8 @@ search:
 
   relative_exclude_method_name_paths:
     - app/components
+
+ignore_unused:
+  # Built dynamically via string interpolation in pagination_status_component.rb,
+  # so static usage scanning can't resolve the key name.
+  - "pathogen.data_grid.virtual.pagination.*"

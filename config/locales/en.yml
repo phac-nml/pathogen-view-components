@@ -15,14 +15,28 @@ en:
       keyboard:
         help: 'Keyboard: Arrow keys move cells; Enter or F2 enters controls; Escape
           returns to the grid.'
+      label: Data grid
       scroll:
         hint: Scroll horizontally to view more columns.
       virtual:
         loaded: Rows loaded.
         loading: Loading rows…
         pagination:
-          fetch_error: Unable to load more rows. Scroll to try again.
+          end:
+            one: "%{count} row loaded, no more to load."
+            other: All %{count} rows loaded.
+          fetch_error: Unable to load more rows. Try again.
+          loaded:
+            one: "%{count} row loaded."
+            other: "%{count} rows loaded."
           loading_more: Loading more rows…
+          mismatch: These results have changed. Refresh the results to continue.
+          range:
+            one: Rows %{start}–%{end} · %{count} loaded
+            other: Rows %{start}–%{end} · %{count} loaded
+          range_total: Rows %{start}–%{end} of %{total}
+          refresh: Refresh results
+          retry: Retry
     form:
       switch:
         'off': 'Off'
