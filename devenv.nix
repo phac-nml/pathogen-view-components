@@ -8,6 +8,7 @@ lib.mkMerge [
       libyaml
       openssl
       nodejs_24
+      gh
     ];
 
     # https://devenv.sh/languages/
