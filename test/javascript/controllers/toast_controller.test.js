@@ -207,7 +207,8 @@ describe("toast_controller", () => {
   });
 
   it("dialog mode focuses the dialog shell and does not announce", async () => {
-    const previous = document.createElement("button");
+    const previous = document.createElement("div");
+    previous.tabIndex = 0;
     previous.textContent = "previous";
     document.body.appendChild(previous);
     previous.focus();
@@ -339,7 +340,8 @@ describe("toast_controller", () => {
   });
 
   it("dismisses focused dialog on Escape and restores prior focus", async () => {
-    const previous = document.createElement("button");
+    const previous = document.createElement("div");
+    previous.tabIndex = 0;
     previous.textContent = "previous";
     document.body.appendChild(previous);
     previous.focus();

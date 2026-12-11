@@ -210,6 +210,26 @@ describe("toaster_controller lifecycle, focus, and dismissal", () => {
     expect(document.activeElement).toBe(textarea);
   });
 
+  it("does not move focus to a dialog while an action button is active", async () => {
+    const action = document.createElement("button");
+    action.textContent = "Push event";
+    document.body.appendChild(action);
+    action.focus();
+    const { list } = buildToaster({ count: 0 });
+    const dialog = buildConnectedToast({
+      message: "Review",
+      mode: "dialog",
+      type: "warning",
+      typeLabel: "Warning",
+      timeout: 0,
+    });
+    list.appendChild(dialog);
+    await waitForController();
+    await waitForAnimationFrame();
+
+    expect(document.activeElement).toBe(action);
+  });
+
   it("returns to the work field after dismissing dialogs that arrived during typing", async () => {
     const field = document.createElement("input");
     document.body.appendChild(field);

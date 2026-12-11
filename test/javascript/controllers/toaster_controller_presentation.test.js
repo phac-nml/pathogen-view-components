@@ -106,7 +106,8 @@ describe("toaster_controller announcements and presentation", () => {
   });
 
   it("focuses only the first dialog in a batch and announces the remaining dialogs", async () => {
-    const trigger = document.createElement("button");
+    const trigger = document.createElement("div");
+    trigger.tabIndex = 0;
     document.body.appendChild(trigger);
     trigger.focus();
     const { list, polite } = buildToaster({ count: 0 });
@@ -126,7 +127,8 @@ describe("toaster_controller announcements and presentation", () => {
   it("presents existing toasts when controllers register into an already-running application", async () => {
     application.stop();
     application = new Application();
-    const trigger = document.createElement("button");
+    const trigger = document.createElement("div");
+    trigger.tabIndex = 0;
     document.body.appendChild(trigger);
     trigger.focus();
     const { list, polite } = buildToaster({ count: 0 });
@@ -143,7 +145,8 @@ describe("toaster_controller announcements and presentation", () => {
   });
 
   it("presents pending toasts after toaster-only reconnect without replaying old dialogs", async () => {
-    const trigger = document.createElement("button");
+    const trigger = document.createElement("div");
+    trigger.tabIndex = 0;
     document.body.appendChild(trigger);
     trigger.focus();
     const { section, list, polite } = buildToaster({ count: 0 });

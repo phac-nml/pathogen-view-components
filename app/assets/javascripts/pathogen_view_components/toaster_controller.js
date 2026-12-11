@@ -146,6 +146,7 @@ export default class extends Controller {
     if (this.element.contains(active)) return false;
     if (active.isContentEditable || active.closest('[contenteditable]:not([contenteditable="false"])')) return false;
     if (active.matches("textarea, select")) return false;
+    if (active.matches("button")) return false;
     if (active.tagName !== "INPUT") return true;
 
     return ["button", "submit", "reset", "checkbox", "radio", "range", "color", "file", "image"].includes(active.type);
