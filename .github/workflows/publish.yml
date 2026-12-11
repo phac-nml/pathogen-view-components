@@ -1,0 +1,48 @@
+name: Publish gem
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish (e.g. v1.0.0)"
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          bundler-cache: true
+
+      - name: Verify tag matches gem version
+        run: |
+          tag_version="${{ inputs.tag || github.ref_name }}"
+          tag_version="${tag_version#v}"
+          gem_version="$(ruby -e "require './lib/pathogen/view_components/version'; puts Pathogen::ViewComponents::Version::STRING")"
+          if [ "$tag_version" != "$gem_version" ]; then
+            echo "Tag version ($tag_version) does not match gem version ($gem_version)" >&2
+            exit 1
+          fi
+
+      - name: Build and push gem
+        env:
+          GEM_HOST_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+          GEM_HOST: https://rubygems.pkg.github.com/${{ github.repository_owner }}
+        run: |
+          gem build pathogen_view_components.gemspec
+          gem push --host "$GEM_HOST" ./*.gem
