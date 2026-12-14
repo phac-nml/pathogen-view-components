@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      id-token: write
 
     steps:
       - name: Checkout
@@ -39,10 +39,10 @@ jobs:
             exit 1
           fi
 
+      - name: Configure RubyGems credentials
+        uses: rubygems/configure-rubygems-credentials@v1
+
       - name: Build and push gem
-        env:
-          GEM_HOST_API_KEY: ${{ secrets.GITHUB_TOKEN }}
-          GEM_HOST: https://rubygems.pkg.github.com/${{ github.repository_owner }}
         run: |
           gem build pathogen_view_components.gemspec
-          gem push --host "$GEM_HOST" ./*.gem
+          gem push ./*.gem
