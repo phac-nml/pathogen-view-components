@@ -18,7 +18,7 @@ import {
   resolveInteractiveTarget,
 } from "pathogen_view_components/data_grid_controller/widget_mode";
 
-import { setPaginationBusy } from "pathogen_view_components/data_grid_controller/pagination_mode";
+import { PaginationCoordinator } from "pathogen_view_components/data_grid_controller/pagination_coordinator";
 import { VirtualViewport } from "pathogen_view_components/data_grid_controller/virtual_viewport";
 import { CellIndex } from "pathogen_view_components/data_grid_controller/cell_index";
 
@@ -59,8 +59,7 @@ export default class extends Controller {
   // Tracks the previously-active cell so #setActiveCell only touches two cells per call.
   #lastActiveCell = null;
   #pendingFocusCoordinate = null;
-  #boundaryIntent = null;
-  #paginationError = null;
+  #paginationCoordinator = null;
 
   #virtualViewport = null;
 
@@ -93,8 +92,8 @@ export default class extends Controller {
     this.#virtualViewport?.disconnect();
     this.#virtualViewport = null;
     this.#pendingFocusCoordinate = null;
-    this.#boundaryIntent = null;
-    this.#paginationError = null;
+    this.#paginationCoordinator?.reset();
+    this.#paginationCoordinator = null;
     this.#lastActiveCell = null;
     this.#invalidateCellCaches();
     this.element.removeAttribute("data-virtual-ready");
@@ -122,7 +121,7 @@ export default class extends Controller {
   }
 
   handleClick(event) {
-    this.#boundaryIntent = null;
+    this.#paginationCoordinator?.resetBoundaryIntent();
     const cell = this.#resolveCell(event.target);
     if (!cell) return;
 
@@ -139,7 +138,7 @@ export default class extends Controller {
   }
 
   handleKeydown(event) {
-    this.#boundaryIntent = null;
+    this.#paginationCoordinator?.resetBoundaryIntent();
     if (!this.hasGridTarget) return;
 
     const targetCell = this.#resolveCell(event.target);
@@ -199,21 +198,7 @@ export default class extends Controller {
   }
 
   #navigateCursorBoundary(event, activeCell) {
-    if (!this.#virtualViewport?.hasMore || !["ArrowDown", "PageDown"].includes(event.key)) return false;
-    const target = rowIndexOf(activeCell) + (event.key === "PageDown" ? this.#pageSize() : 1);
-    if (target <= this.#virtualViewport.totalRows) return false;
-    event.preventDefault();
-    const intent = { active: document.activeElement, target, column: columnIndexOf(activeCell) };
-    this.#boundaryIntent = intent;
-    this.#virtualViewport.loadNext().then(() => {
-      if (this.#boundaryIntent !== intent || document.activeElement !== intent.active || this.#paginationError) return;
-      this.#boundaryIntent = null;
-      const row = Math.min(intent.target, this.#virtualViewport.totalRows);
-      this.#virtualViewport.ensureVisible(row - 1, intent.column);
-      const cell = this.#cellByCoordinate(row, intent.column);
-      if (cell) this.#focusCell(cell);
-    });
-    return true;
+    return this.#paginationCoordinator?.navigateCursorBoundary(event, activeCell) || false;
   }
 
   handleErrorEvent(event) {
@@ -487,7 +472,7 @@ export default class extends Controller {
       "focusin",
       (event) => {
         if (!this.hasGridTarget || !this.gridTarget.contains(event.target)) {
-          this.#boundaryIntent = null;
+          this.#paginationCoordinator?.resetBoundaryIntent();
           this.#pendingFocusCoordinate = null;
         }
       },
@@ -571,6 +556,20 @@ export default class extends Controller {
     this.gridTarget.setAttribute("aria-busy", "true");
     if (this.hasVirtualStatusTarget && loadingText) this.virtualStatusTarget.textContent = loadingText;
 
+    this.#paginationCoordinator = new PaginationCoordinator({
+      /* v8 ignore next -- defensive: virtual mode only initializes when the grid target exists */
+      grid: this.hasGridTarget ? this.gridTarget : null,
+      paginationStatus: this.hasPaginationStatusTarget ? this.paginationStatusTarget : null,
+      paginationPosition: this.hasPaginationPositionTarget ? this.paginationPositionTarget : null,
+      paginationRetry: this.hasPaginationRetryTarget ? this.paginationRetryTarget : null,
+      paginationRefresh: this.hasPaginationRefreshTarget ? this.paginationRefreshTarget : null,
+      virtualStatusMessage: (key, fallback) => this.#virtualStatusMessage(key, fallback),
+      viewport: () => this.#virtualViewport,
+      pageSize: () => this.#pageSize(),
+      focusCell: (cell) => this.#focusCell(cell),
+      cellByCoordinate: (row, column) => this.#cellByCoordinate(row, column),
+    });
+
     this.#virtualViewport = new VirtualViewport({
       element: this.element,
       grid: this.gridTarget,
@@ -589,19 +588,16 @@ export default class extends Controller {
       /* v8 ignore next -- defensive: forwards asynchronous virtual render errors to the shared error surface */
       onError: (error) => this.#reportError(error),
       syncScrollAffordance: () => this.#syncScrollAffordance(),
-      setBusy: (busy) => this.#setPaginationBusy(busy),
-      onPageError: (error) => this.#handlePaginationError(error),
-      onPositionChanged: (position) => this.#updatePaginationPosition(position),
+      setBusy: (busy) => this.#paginationCoordinator?.setBusy(busy),
+      onPageError: (error) => this.#paginationCoordinator?.handleError(error),
+      onPositionChanged: (position) => this.#paginationCoordinator?.updatePosition(position),
       onPageSuccess: (hasPageErrors) => {
         if (!hasPageErrors) {
           this.#hideErrorState();
-          this.#paginationError = null;
-          const retryHadFocus = this.hasPaginationRetryTarget && document.activeElement === this.paginationRetryTarget;
-          if (this.hasPaginationRetryTarget) this.paginationRetryTarget.hidden = true;
+          const retryHadFocus = this.#paginationCoordinator?.handlePageSuccess(document.activeElement) || false;
           if (retryHadFocus) {
             this.#focusCell(this.#activeCell());
           }
-          if (this.hasPaginationRefreshTarget) this.paginationRefreshTarget.hidden = true;
         }
       },
     });
@@ -620,65 +616,6 @@ export default class extends Controller {
     const fallbackCell = this.viewportTarget.querySelector(CELL_SELECTOR);
     /* v8 ignore next -- defensive: a rendered virtual window always contains at least one cell */
     if (fallbackCell) this.#setActiveCell(fallbackCell);
-  }
-
-  #setPaginationBusy(isBusy) {
-    if (this.hasPaginationStatusTarget) {
-      this.gridTarget.setAttribute("aria-busy", String(isBusy));
-      const key = isBusy
-        ? "loadingText"
-        : this.#paginationError || (this.#virtualViewport?.hasMore ? "loadedText" : "endText");
-      this.paginationStatusTarget.textContent =
-        !isBusy && !this.#paginationError && !this.#virtualViewport?.cursorMode
-          ? this.#virtualStatusMessage("loadedText", "")
-          : this.#paginationMessage(key, {
-              count: this.#virtualViewport?.totalRows || 0,
-            });
-      return;
-    }
-    setPaginationBusy(
-      {
-        /* v8 ignore next -- defensive: pagination only runs when the grid target is present */
-        grid: this.hasGridTarget ? this.gridTarget : null,
-        status: this.hasVirtualStatusTarget ? this.virtualStatusTarget : null,
-        loadingMoreText: this.#virtualStatusMessage("loadingMoreText", null),
-        loadedText: this.#virtualStatusMessage("loadedText", null),
-      },
-      isBusy,
-    );
-  }
-
-  #handlePaginationError(error) {
-    console.error("[pathogen--data-grid] Pagination fetch error", error);
-    const recoverWithRefresh = error.refreshRequired && this.hasPaginationRefreshTarget;
-    this.#paginationError = recoverWithRefresh ? "mismatchText" : "fetchErrorText";
-    if (this.hasPaginationStatusTarget) {
-      this.paginationStatusTarget.textContent = this.#paginationMessage(this.#paginationError);
-      if (this.hasPaginationRetryTarget) this.paginationRetryTarget.hidden = recoverWithRefresh;
-      if (this.hasPaginationRefreshTarget) this.paginationRefreshTarget.hidden = !recoverWithRefresh;
-    } else {
-      const message = this.#virtualStatusMessage("fetchErrorText", null);
-      if (message) this.#showErrorState(message);
-      else this.#reportError(error);
-    }
-  }
-
-  #paginationMessage(key, values = {}) {
-    const template = this.paginationStatusTarget.dataset[key] || "";
-    return template.replace(/%\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
-  }
-
-  #updatePaginationPosition({ start, end, count, total }) {
-    if (!this.hasPaginationStatusTarget || !this.hasPaginationPositionTarget) return;
-    this.paginationPositionTarget.textContent = this.#paginationMessage(
-      total === null ? "rangeText" : "rangeTotalText",
-      {
-        start,
-        end,
-        count,
-        total,
-      },
-    );
   }
 
   #syncScrollAffordance() {
