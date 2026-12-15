@@ -30,26 +30,40 @@ export function parseRows(payload) {
   const rows = new Map();
   if (!payload || !Array.isArray(payload.rows)) return rows;
 
-  const entries = payload.rows.filter((entry) => {
-    const globalIndex = Number(entry?.index);
-    const html = entry?.html;
-    return Number.isFinite(globalIndex) && typeof html === "string" && html.trim().length > 0;
-  });
-
+  const entries = payload.rows.filter(
+    (entry) => Number.isInteger(entry?.index) && entry.index >= 0 && typeof entry.html === "string",
+  );
   if (entries.length === 0) return rows;
 
+  // One parse for the whole page is about three times faster than one per
+  // entry. It is only trusted when every row lines up with its own entry: an
+  // entry with no row or extra rows would shift later rows onto the wrong
+  // index, so then each entry is parsed on its own.
   const container = document.createElement("div");
   container.innerHTML = entries.map((entry) => entry.html).join("");
-  deactivate(container);
-  const parsedRows = container.querySelectorAll(ROW_SELECTOR);
+  const parsed = container.querySelectorAll(ROW_SELECTOR);
+  const aligned =
+    parsed.length === entries.length && entries.every((entry, index) => rowMatches(parsed[index], entry.index));
 
-  entries.forEach((entry, index) => {
-    const row = parsedRows[index];
-    if (!row) return;
-    rows.set(Number(entry.index), row);
-  });
+  if (aligned) {
+    entries.forEach((entry, index) => rows.set(entry.index, parsed[index]));
+  } else {
+    entries.forEach((entry) => {
+      container.innerHTML = entry.html;
+      const entryRows = container.querySelectorAll(ROW_SELECTOR);
+      if (entryRows.length === 1 && rowMatches(entryRows[0], entry.index)) rows.set(entry.index, entryRows[0]);
+    });
+  }
 
+  rows.forEach((row) => deactivate(row));
   return rows;
+}
+
+function rowMatches(row, globalIndex) {
+  return (
+    row.dataset.pvcDataGridGlobalRowIndex === String(globalIndex) &&
+    row.getAttribute("aria-rowindex") === String(globalIndex + 2)
+  );
 }
 
 // Builds a rows request URL: caller search params are overlaid first, then

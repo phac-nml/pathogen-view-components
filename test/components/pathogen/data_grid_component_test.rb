@@ -137,6 +137,47 @@ module Pathogen
       assert_selector '.pvc-data-grid__table[aria-describedby]'
     end
 
+    test 'translates the default aria-label' do
+      I18n.with_locale(:fr) do
+        render_inline(Pathogen::DataGridComponent.new(rows: [{ id: 'S-001' }])) do |grid|
+          grid.with_column('ID', key: :id, width: 120)
+        end
+      end
+
+      assert_selector '.pvc-data-grid__table[aria-label="Grille de données"]'
+    end
+
+    test 'names the grid with a label' do
+      render_inline(Pathogen::DataGridComponent.new(rows: [{ id: 'S-001' }], label: 'Samples')) do |grid|
+        grid.with_column('ID', key: :id, width: 120)
+      end
+
+      assert_selector '.pvc-data-grid__table[aria-label="Samples"]'
+      assert_no_selector '.pvc-data-grid__table[aria-labelledby]'
+    end
+
+    test 'names the grid by an existing heading over a caption or label' do
+      render_inline(Pathogen::DataGridComponent.new(
+                      rows: [{ id: 'S-001' }], caption: 'Caption', label: 'Samples', labelled_by: 'samples-heading'
+                    )) do |grid|
+        grid.with_column('ID', key: :id, width: 120)
+      end
+
+      assert_selector '.pvc-data-grid__table[aria-labelledby="samples-heading"]'
+      assert_no_selector '.pvc-data-grid__table[aria-label]'
+    end
+
+    test 'prefers the caption over a label' do
+      render_inline(Pathogen::DataGridComponent.new(
+                      rows: [{ id: 'S-001' }], caption: 'Caption', label: 'Samples'
+                    )) do |grid|
+        grid.with_column('ID', key: :id, width: 120)
+      end
+
+      assert_selector '.pvc-data-grid__table[aria-labelledby]'
+      assert_no_selector '.pvc-data-grid__table[aria-label]'
+    end
+
     test 'does not apply sticky when width is missing' do
       render_inline(Pathogen::DataGridComponent.new(
                       caption: 'Grid without widths',

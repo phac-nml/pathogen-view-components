@@ -17,6 +17,7 @@ fr:
       keyboard:
         help: 'Clavier : les flèches déplacent les cellules; Entrée ou F2 active les
           contrôles; Échap revient à la grille.'
+      label: Grille de données
       scroll:
         hint: Faites défiler horizontalement pour voir plus de colonnes.
       virtual:
