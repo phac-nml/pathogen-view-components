@@ -202,6 +202,18 @@ describe("cursor grid interactions", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it("shows an empty status when no template is configured for the pagination error", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 409 });
+    await start();
+    delete target("paginationStatus").dataset.mismatchText;
+    cell(1).focus();
+    key(cell(1), "End", { ctrlKey: true });
+    key(cell(4), "ArrowDown");
+    await settle();
+    expect(target("paginationRefresh").hidden).toBe(false);
+    expect(target("paginationStatus").textContent).toBe("");
+  });
+
   it("falls back to retry when cursor mismatch occurs without a refresh control", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status: 409 });
     await start();
