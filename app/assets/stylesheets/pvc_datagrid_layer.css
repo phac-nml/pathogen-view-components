@@ -31,6 +31,8 @@
 
 .pvc-data-grid__scroll {
   --pvc-data-grid-horizontal-sticky: 1;
+  /* Measured by the virtual grid so focus scrolling clears the sticky header. */
+  scroll-padding-top: var(--pvc-data-grid-header-height, 0px);
 }
 
 .dark .pvc-data-grid {
@@ -214,6 +216,22 @@
   width: 1px;
   background-color: var(--pvc-data-grid-border-color);
   pointer-events: none;
+}
+
+/* Release horizontal pinning when the pinned columns would fill more than half
+ * of the grid's width (measured by the virtual grid). */
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] {
+  --pvc-data-grid-horizontal-sticky: 0;
+}
+
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] [data-sticky-cell] {
+  left: auto;
+}
+
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] [role="gridcell"][data-sticky-cell],
+.pvc-data-grid__scroll[data-pvc-data-grid-pinned-overflow] .pvc-data-grid__lane--pinned {
+  position: relative;
+  left: auto;
 }
 
 /* Release horizontal pinning when the grid's available width is narrow.

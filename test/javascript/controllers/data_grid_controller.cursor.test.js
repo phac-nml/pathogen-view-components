@@ -174,7 +174,7 @@ describe("cursor grid interactions", () => {
     await start({ total: 1000 });
     expect(target("grid").getAttribute("aria-rowcount")).toBe("1001");
     expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("4");
-    expect(target("paginationPosition").textContent).toBe("Rows 1–2 of 1000");
+    expect(target("paginationPosition").textContent).toBe("Rows 1–2 of 1,000");
     expect(target("viewport").querySelector(".pvc-data-grid__spacer").style.height).toBe("160px");
     cell(1).focus();
     key(cell(1), "End", { ctrlKey: true });
@@ -209,14 +209,14 @@ describe("cursor grid interactions", () => {
     key(cell(1), "End", { ctrlKey: true });
     key(cell(4), "ArrowDown");
     await settle();
-    expect(target("paginationPosition").textContent).toBe("Rows 4–5 of 1000");
+    expect(target("paginationPosition").textContent).toBe("Rows 4–5 of 1,000");
     document.dispatchEvent(new Event("turbo:before-cache"));
     expect(target("grid").getAttribute("aria-rowcount")).toBe("1001");
     expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("4");
     controller.connect();
     await settle();
     expect(target("grid").getAttribute("aria-rowcount")).toBe("1001");
-    expect(target("paginationPosition").textContent).toBe("Rows 1–2 of 1000");
+    expect(target("paginationPosition").textContent).toBe("Rows 1–2 of 1,000");
   });
 
   it("shows a known empty total without fetching", async () => {
@@ -429,7 +429,7 @@ describe("cursor grid interactions", () => {
     expect(target("grid").getAttribute("aria-rowcount")).toBe("-1");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
-  it("uses generic completion text for numbered-page loading", async () => {
+  it("keeps numbered-page prefetching beyond the visible rows out of the status region", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(response(4, 4));
     await start();
     controller.disconnect();
@@ -445,7 +445,8 @@ describe("cursor grid interactions", () => {
     controller.connect();
     await settle();
     expect(fetch).toHaveBeenCalled();
-    expect(target("paginationStatus").textContent).toBe("Rows ready");
+    expect(target("paginationStatus").textContent).toBe("");
+    expect(target("grid").getAttribute("aria-busy")).toBe("false");
   });
 
   it("tears down a cursor grid without a scroll wrapper or spacer", async () => {

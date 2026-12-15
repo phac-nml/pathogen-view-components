@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PaginatedRowSource, parseRows } from "pathogen_view_components/data_grid_controller/page_source";
+import { buildRowsUrl, PaginatedRowSource, parseRows } from "pathogen_view_components/data_grid_controller/page_source";
 
 const makeSource = (overrides = {}) =>
   new PaginatedRowSource({
@@ -190,5 +190,25 @@ describe("PaginatedRowSource page coverage", () => {
     ["rows from another page", [40, 41, 42, 43].map(row)],
   ])("rejects %s as refresh required", async (_label, rows) => {
     await expect(sourceReturning(rows).fetchPage(2)).rejects.toMatchObject({ refreshRequired: true });
+  });
+});
+
+describe("buildRowsUrl", () => {
+  it("resolves relative row URLs against the page origin", () => {
+    const url = buildRowsUrl({ url: "/rows?q=1", origin: "https://example.test", params: { page: 2 } });
+
+    expect(url.toString()).toBe("https://example.test/rows?q=1&page=2");
+  });
+
+  it("refuses rows from another origin, whose HTML the grid would insert", () => {
+    let error;
+    try {
+      buildRowsUrl({ url: "https://elsewhere.test/rows", origin: "https://example.test", params: {} });
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error.message).toMatch(/same origin/);
+    expect(error.refreshRequired).toBe(true);
   });
 });

@@ -13,7 +13,6 @@ export class PaginationCoordinator {
   #statusPresenter;
 
   constructor({
-    grid,
     paginationStatus,
     paginationPosition,
     paginationRetry,
@@ -29,7 +28,6 @@ export class PaginationCoordinator {
     this.#focusCell = focusCell;
     this.#cellByCoordinate = cellByCoordinate;
     this.#statusPresenter = new PaginationStatusPresenter({
-      grid,
       status: paginationStatus,
       position: paginationPosition,
       retry: paginationRetry,
@@ -63,10 +61,11 @@ export class PaginationCoordinator {
     });
   }
 
-  setBusy(isBusy) {
+  setBusy(isBusy, waiting = false) {
     const viewport = this.#viewport();
     this.#statusPresenter.setBusy({
       isBusy,
+      waiting,
       paginationError: this.#paginationError,
       hasMore: viewport?.hasMore || false,
       cursorMode: viewport?.cursorMode || false,
