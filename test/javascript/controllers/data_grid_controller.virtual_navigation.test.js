@@ -30,7 +30,7 @@ const rowsPayload = (start, count, extra = {}) => ({
   }),
 });
 
-async function start({ mode, count = 4, total = null, cursor = "", serverTabStop = true }) {
+async function start({ mode, count = 4, total = null, cursor = "", serverTabStop = true, header = false }) {
   const seedRows = Array.from({ length: count }, (_, i) => row(i)).join("");
   const rowsHtml = serverTabStop ? seedRows : seedRows.replace('tabindex="0"', 'tabindex="-1"');
   document.body.innerHTML = `<div data-controller="pathogen--data-grid">
@@ -38,6 +38,7 @@ async function start({ mode, count = 4, total = null, cursor = "", serverTabStop
       data-pvc-data-grid-pagination-mode="${mode}" data-pvc-data-grid-next-cursor="${cursor}" data-pvc-data-grid-page-size="4"
       ${total === null ? "" : `data-pvc-data-grid-total-count="${total}"`}
       data-pvc-data-grid-column-widths="100" data-pvc-data-grid-row-height="${ROW_HEIGHT}" data-pvc-data-grid-row-overscan="0" data-pvc-data-grid-rows-url="/rows">
+    ${header ? '<div role="row" class="pvc-data-grid__row--header" aria-rowindex="1"></div>' : ""}
     <div data-pathogen--data-grid-target="viewport"><div class="pvc-data-grid__spacer"></div>${rowsHtml}</div></div></div>
     <p data-pathogen--data-grid-target="paginationStatus" role="status" data-loading-text="Loading" data-loaded-text="%{count} loaded" data-end-text="All %{count} loaded" data-fetch-error-text="Try again" data-mismatch-text="Refresh"></p>
     <button hidden data-pathogen--data-grid-target="paginationRetry">Retry</button>
@@ -286,5 +287,113 @@ describe("Turbo snapshots of a grid that stays in the document", () => {
     await settle();
 
     expect(root.hasAttribute("data-virtual-ready")).toBe(false);
+  });
+});
+
+describe("cursor lookahead while scrolling", () => {
+  function batches() {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const cursor = new URL(url).searchParams.get("cursor");
+      const startIndex = cursor === null ? 0 : Number(cursor.slice(1));
+      return rowsPayload(startIndex, 4, { next_cursor: `c${startIndex + 4}` });
+    });
+  }
+
+  function scrollWithoutSettling(top) {
+    const container = target("scrollContainer");
+    container.scrollTop = top;
+    container.dispatchEvent(new Event("scroll"));
+  }
+
+  it("requests the next batch during scrolling once within a page of the loaded end", async () => {
+    const fetch = batches();
+    await start({ mode: "cursor", count: 8, cursor: "c8" });
+    expect(fetch).not.toHaveBeenCalled();
+
+    scrollWithoutSettling(2 * ROW_HEIGHT);
+    await settle(0);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get("cursor")).toBe("c8");
+  });
+
+  it("does not request the next batch while far from the loaded end", async () => {
+    const fetch = batches();
+    await start({ mode: "cursor", count: 40, cursor: "c40" });
+
+    scrollWithoutSettling(10 * ROW_HEIGHT);
+    await settle(0);
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("layout reads while scrolling", () => {
+  function countReads(element, property, value) {
+    const reads = { count: 0 };
+    Object.defineProperty(element, property, {
+      configurable: true,
+      get() {
+        reads.count += 1;
+        return value;
+      },
+    });
+    return reads;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const page = Number(new URL(url).searchParams.get("page"));
+      return rowsPayload((page - 1) * 4, 4);
+    });
+  });
+
+  it("syncs the horizontal scroll affordance in the render frame, not the scroll event", async () => {
+    await start({ mode: "offset", total: 400 });
+    const container = target("scrollContainer");
+    const scrollWidth = countReads(container, "scrollWidth", 300);
+    container.scrollLeft = 100;
+
+    container.dispatchEvent(new Event("scroll"));
+    expect(scrollWidth.count).toBe(0);
+
+    await settle();
+    const root = document.querySelector('[data-controller="pathogen--data-grid"]');
+    expect(root.dataset.pvcDataGridOverflowing).toBe("true");
+    expect(root.dataset.pvcDataGridScrollPosition).toBe("middle");
+  });
+
+  it("leaves the affordance attributes untouched when they have not changed", async () => {
+    await start({ mode: "offset", total: 400 });
+    const container = target("scrollContainer");
+    countReads(container, "scrollWidth", 300);
+    await wheelTo(ROW_HEIGHT);
+    const root = document.querySelector('[data-controller="pathogen--data-grid"]');
+    const writes = [];
+    const observer = new MutationObserver((records) => writes.push(...records));
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: ["data-pvc-data-grid-overflowing", "data-pvc-data-grid-scroll-position"],
+    });
+
+    await wheelTo(4 * ROW_HEIGHT);
+
+    expect([...writes, ...observer.takeRecords()]).toEqual([]);
+    observer.disconnect();
+    expect(root.dataset.pvcDataGridScrollPosition).toBe("start");
+  });
+
+  it("measures the header once per resize rather than after every render", async () => {
+    await start({ mode: "offset", total: 400, header: true });
+    const header = document.querySelector(".pvc-data-grid__row--header");
+    const offsetHeight = countReads(header, "offsetHeight", 40);
+
+    await wheelTo(20 * ROW_HEIGHT);
+    await wheelTo(60 * ROW_HEIGHT);
+    expect(offsetHeight.count).toBe(0);
+
+    window.dispatchEvent(new Event("resize"));
+    await settle(150);
+    expect(offsetHeight.count).toBe(1);
   });
 });

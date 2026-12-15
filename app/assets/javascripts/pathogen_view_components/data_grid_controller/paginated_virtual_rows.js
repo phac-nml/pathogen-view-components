@@ -2,12 +2,19 @@ import { CursorRowSource } from "pathogen_view_components/data_grid_controller/c
 import { PaginatedRowSource } from "pathogen_view_components/data_grid_controller/page_source";
 
 const SCROLL_SETTLE_MS = 150;
+// Held keys fire a programmatic scrollend per repeat (about every 33 ms).
+const SCROLL_END_SETTLE_MS = 50;
 
 export class PaginatedVirtualRows {
   #source;
   #cursorMode;
   #placeholderTemplate;
+  // One placeholder per uncached row index, so each render frame reuses the
+  // element already in the viewport instead of cloning a full row again.
+  #placeholders = new Map();
   #fetchAbort = new AbortController();
+  // Offset pages, so a request the user scrolled away from can be cancelled.
+  #pageAborts = new Map();
   #failedPages = new Set();
   // Pages whose failure no retry can fix; scrolling must not re-request them.
   #refreshFailedPages = new Set();
@@ -87,11 +94,25 @@ export class PaginatedVirtualRows {
   }
 
   rowAt(globalIndex) {
-    return this.#source.getRow(globalIndex) || this.#createPlaceholderRow(globalIndex);
+    const row = this.#source.getRow(globalIndex);
+    if (row) {
+      this.#placeholders.delete(globalIndex);
+      return row;
+    }
+
+    let placeholder = this.#placeholders.get(globalIndex);
+    if (!placeholder) {
+      placeholder = this.#createPlaceholderRow(globalIndex);
+      this.#placeholders.set(globalIndex, placeholder);
+    }
+    return placeholder;
   }
 
   afterRender(startIndex, endIndex, bufferRows) {
     this.#renderedRange = { startIndex, endIndex, bufferRows };
+    this.#placeholders.forEach((_, index) => {
+      if (index < startIndex - bufferRows || index >= endIndex + bufferRows) this.#placeholders.delete(index);
+    });
     if (this.#evictRows()) this.#onCacheChanged();
   }
 
@@ -101,13 +122,22 @@ export class PaginatedVirtualRows {
     this.#scheduleScrollSettledFetch();
   }
 
-  handleScrollEnd() {
-    if (this.#fetchTimerId) {
-      clearTimeout(this.#fetchTimerId);
-      this.#fetchTimerId = null;
-    }
+  // Requests the next cursor batch once the given row is within a page of the
+  // loaded end, without waiting for scrolling to settle. Only the frontier is
+  // requested here; restoring evicted batches still waits for the settle.
+  loadFrontierNear(endIndex) {
+    const total = this.#source.totalRows;
+    if (!this.#cursorMode || endIndex < total - this.pageSize) return;
 
-    this.#flushCurrentRange();
+    // No checkpoint covers rows at or beyond the loaded end, so this range
+    // resolves to the frontier batch alone, or nothing if it is in flight.
+    this.flushRange(total, total + 1);
+  }
+
+  handleScrollEnd() {
+    if (this.#fetchAbort.signal.aborted) return;
+
+    this.#scheduleFlush(SCROLL_END_SETTLE_MS);
   }
 
   ensureRowLoaded(rowIndex) {
@@ -120,6 +150,7 @@ export class PaginatedVirtualRows {
   flushRange(startIndex, endIndex) {
     if (this.#fetchAbort.signal.aborted || startIndex < 0 || endIndex <= startIndex) return;
 
+    if (!this.#cursorMode) this.#cancelPagesOutside(this.#source.wantedPagesForRange(startIndex, endIndex));
     const missingPages = this.#source.missingPagesForRange(startIndex, endIndex);
     // Cursor loading pauses on any failure; offset pages retry transient
     // failures as the user scrolls, but never ones that need a refresh.
@@ -129,11 +160,14 @@ export class PaginatedVirtualRows {
 
   #fetchPages(pages) {
     if (this.#fetchAbort.signal.aborted || pages.length === 0) return Promise.resolve();
-    const signal = this.#fetchAbort.signal;
+    const lifetime = this.#fetchAbort.signal;
     if (!this.#source.isFetching) this.#setBusy(true);
 
     return Promise.all(
       pages.map((page) => {
+        const controller = this.#cursorMode ? null : new AbortController();
+        if (controller) this.#pageAborts.set(page, controller);
+        const signal = controller ? controller.signal : lifetime;
         const request = this.#source.fetchPage(page, { signal });
 
         return request
@@ -161,7 +195,8 @@ export class PaginatedVirtualRows {
             this.#handleError(error);
           })
           .finally(() => {
-            if (signal.aborted) return;
+            if (this.#pageAborts.get(page) === controller) this.#pageAborts.delete(page);
+            if (lifetime.aborted) return;
 
             this.#setBusy(this.#source.isFetching);
           });
@@ -173,6 +208,8 @@ export class PaginatedVirtualRows {
     if (this.#fetchAbort.signal.aborted) return;
 
     this.#fetchAbort.abort();
+    this.#pageAborts.forEach((controller) => controller.abort());
+    this.#pageAborts.clear();
     if (this.#fetchTimerId) clearTimeout(this.#fetchTimerId);
     this.#fetchTimerId = null;
     this.#setBusy(false);
@@ -187,11 +224,26 @@ export class PaginatedVirtualRows {
   }
 
   #scheduleScrollSettledFetch() {
+    this.#scheduleFlush(SCROLL_SETTLE_MS);
+  }
+
+  #scheduleFlush(delay) {
     if (this.#fetchTimerId) clearTimeout(this.#fetchTimerId);
     this.#fetchTimerId = setTimeout(() => {
       this.#fetchTimerId = null;
       this.#flushCurrentRange();
-    }, SCROLL_SETTLE_MS);
+    }, delay);
+  }
+
+  // A request still in flight for a position the user has left only costs
+  // bandwidth and main-thread parsing when it lands, so cancel it.
+  #cancelPagesOutside(wantedPages) {
+    const wanted = new Set(wantedPages);
+    this.#pageAborts.forEach((controller, page) => {
+      if (wanted.has(page)) return;
+      controller.abort();
+      this.#pageAborts.delete(page);
+    });
   }
 
   #flushCurrentRange() {
