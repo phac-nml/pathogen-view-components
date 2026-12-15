@@ -375,12 +375,13 @@ module Pathogen
     def body_cell_payload(column:, row:, column_index:, active:)
       rendered_value = column.render_value(row, column_index)
 
+      payload = interactive_cell_payload(rendered_value, active:)
+
       # Declarative opt-in: consumer signals the cell contains interactive elements.
       # The cell itself owns tabindex="0" as the roving tabindex entry point; the
       # controller transfers focus to interactive descendants on Enter/F2 (widget mode).
-      return { content: rendered_value, focus_on_cell: active, interactive: true } if column.interactive?
-
-      interactive_cell_payload(rendered_value, active:)
+      # Descendants still take tabindex="-1" so the grid keeps a single tab stop.
+      column.interactive? ? payload.merge(interactive: true) : payload
     end
 
     def header_cell_payload(column:)
@@ -433,7 +434,23 @@ module Pathogen
     private
 
     def normalize_virtual_pagination(config)
-      DataGrid::VirtualPaginationConfig.build(config, default_page_size: DEFAULT_VIRTUAL_PAGE_SIZE)
+      pagination = DataGrid::VirtualPaginationConfig.build(config, default_page_size: DEFAULT_VIRTUAL_PAGE_SIZE)
+      return pagination unless pagination&.mode == :cursor
+
+      normalize_cursor_first_batch(pagination)
+    end
+
+    # The first batch seeds the cursor session: it must be continuable, and a
+    # supplied total can never be smaller than the rows already shown.
+    def normalize_cursor_first_batch(pagination)
+      loaded = @rows.size
+      if loaded.zero? && pagination.next_cursor
+        raise ArgumentError, 'cursor pagination requires rows when next_cursor is present'
+      end
+      raise ArgumentError, 'cursor pagination first batch cannot exceed page_size' if loaded > pagination.page_size
+      return pagination if pagination.total_count.nil? || pagination.total_count >= loaded
+
+      pagination.with(total_count: loaded)
     end
 
     def table_aria_attributes
@@ -503,7 +520,7 @@ module Pathogen
           'data-pvc-data-grid-pinned-count' => virtual_pinned_count,
           'data-pvc-data-grid-column-widths' => virtual_column_widths
         },
-        pagination: @virtual_pagination,
+        pagination: virtual_pagination? ? @virtual_pagination : nil,
         rows_count: @rows.size
       )
     end

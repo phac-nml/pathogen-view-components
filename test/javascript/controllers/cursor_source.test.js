@@ -79,9 +79,16 @@ describe("cursor row source", () => {
     expect(rows.hasMore).toBe(true);
   });
 
-  it.each([400, 409, 410, 422, 500])("reports HTTP %s with appropriate recovery", async (status) => {
+  it.each([400, 401, 403, 409, 410, 422, 500, 503])("reports HTTP %s with appropriate recovery", async (status) => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: false, status });
-    await expect(source().fetchPage(2)).rejects.toMatchObject({ refreshRequired: status !== 500 });
+    await expect(source().fetchPage(2)).rejects.toMatchObject({ refreshRequired: status < 500 });
+  });
+
+  it("treats a non-JSON response as refresh required", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, json: async () => JSON.parse("<html>") });
+    const rows = source();
+    await expect(rows.fetchPage(2)).rejects.toMatchObject({ refreshRequired: true });
+    expect(rows.totalRows).toBe(2);
   });
 
   it.each([
@@ -96,6 +103,19 @@ describe("cursor row source", () => {
     const rows = source();
     await expect(rows.fetchPage(2)).rejects.toMatchObject({ refreshRequired: true });
     expect(rows.totalRows).toBe(2);
+  });
+
+  it("restores the server-rendered first batch with its own size as the limit", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(respond(payload(0, 2, "two")));
+    const rows = source({ pageSize: 5 });
+    rows.evictOutsideRange(10, 10, 0);
+
+    await rows.fetchPage(1);
+
+    const url = new URL(fetch.mock.lastCall[0]);
+    expect(url.searchParams.has("cursor")).toBe(false);
+    expect(url.searchParams.get("limit")).toBe("2");
+    expect(rows.getRow(1).textContent).toContain("Sample 2");
   });
 
   it("rejects a restored range with a changed length", async () => {

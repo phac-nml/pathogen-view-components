@@ -19,7 +19,7 @@ const response = (start, count, next = null) => ({
     next_cursor: next,
   }),
 });
-async function start({ count = 4, cursor = "next", footer = true, position = true, total = null } = {}) {
+async function start({ count = 4, cursor = "next", footer = true, position = true, total = null, height = 80 } = {}) {
   document.body.innerHTML = `<button id="before">Before</button><div data-controller="pathogen--data-grid">
     <div data-pathogen--data-grid-target="scrollContainer"><div role="grid" aria-rowcount="-1" data-pathogen--data-grid-target="grid"
       data-pvc-data-grid-pagination-mode="cursor" data-pvc-data-grid-next-cursor="${cursor}" data-pvc-data-grid-page-size="4"
@@ -36,7 +36,7 @@ async function start({ count = 4, cursor = "next", footer = true, position = tru
     }
     </div><button id="after">After</button>`;
   Object.defineProperties(target("scrollContainer"), {
-    clientHeight: { value: 80 },
+    clientHeight: typeof height === "function" ? { get: height } : { value: height },
     clientWidth: { value: 100 },
     scrollHeight: { value: 160 },
   });
@@ -62,6 +62,113 @@ afterEach(async () => {
 });
 
 describe("cursor grid interactions", () => {
+  it("loads successive batches without scrolling until a tall viewport is filled", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(response(4, 4, "eight"))
+      .mockResolvedValueOnce(response(8, 4, "twelve"))
+      .mockResolvedValueOnce(response(12, 4, "sixteen"));
+    await start({ height: 600 });
+    document.querySelector("#after").focus();
+
+    await vi.waitFor(() => expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("16"));
+    await settle();
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch.mock.calls.map(([url]) => new URL(url).searchParams.get("cursor"))).toEqual([
+      "next",
+      "eight",
+      "twelve",
+    ]);
+    expect(target("paginationPosition").textContent).toBe("Rows 1–15 · 16 loaded");
+    expect(document.activeElement).toBe(document.querySelector("#after"));
+  });
+
+  function endlessBatches() {
+    let batch = 1;
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      batch += 1;
+      return response((batch - 1) * 4, 4, `c${batch * 4}`);
+    });
+  }
+  const spacerHeight = () => Number.parseFloat(document.querySelector(".pvc-data-grid__spacer").style.height) || 160;
+
+  it("stops automatic filling once a container with no height bound outgrows the window", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    endlessBatches();
+    // An unbounded container is always exactly as tall as its rows.
+    await start({ height: spacerHeight });
+
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining("height bound")));
+    const loaded = target("grid").dataset.pvcDataGridLoadedCount;
+    await settle();
+    await settle();
+
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe(loaded);
+    expect(Number(loaded) * 40).toBeLessThanOrEqual(window.innerHeight + 4 * 40);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    // Keyboard loading at the edge still works, one batch per request.
+    const last = cell(Number(loaded));
+    controller.element.querySelector('[tabindex="0"]').focus();
+    key(document.activeElement, "End", { ctrlKey: true });
+    expect(document.activeElement).toBe(last);
+    key(last, "ArrowDown");
+    await vi.waitFor(() => expect(target("grid").dataset.pvcDataGridLoadedCount).toBe(String(Number(loaded) + 4)));
+    await settle();
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe(String(Number(loaded) + 4));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps filling a compact grid that grows up to its maximum height", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    endlessBatches();
+    await start({ height: () => Math.min(spacerHeight(), 400) });
+
+    await vi.waitFor(() => expect(Number(target("grid").dataset.pvcDataGridLoadedCount)).toBeGreaterThanOrEqual(12));
+    await settle();
+
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("12");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("stops filling an underfilled viewport when the cursor is exhausted", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(response(4, 4, "eight"))
+      .mockResolvedValueOnce(response(8, 2));
+    await start({ height: 600 });
+
+    await vi.waitFor(() => expect(target("grid").getAttribute("aria-rowcount")).toBe("11"));
+    await settle();
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(target("paginationStatus").textContent).toBe("All 10 rows loaded");
+  });
+
+  it("pauses automatic filling after an error and resumes only after retry", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(response(4, 4, "eight"))
+      .mockRejectedValueOnce(new Error("offline"));
+    await start({ height: 600 });
+
+    await vi.waitFor(() => expect(target("paginationRetry").hidden).toBe(false));
+    target("scrollContainer").dispatchEvent(new Event("scrollend"));
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("8");
+    expect(target("paginationStatus").textContent).toBe("Try again");
+
+    fetch.mockResolvedValueOnce(response(8, 4, "twelve")).mockResolvedValueOnce(response(12, 4, "sixteen"));
+    target("paginationRetry").click();
+
+    await vi.waitFor(() => expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("16"));
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(target("paginationRetry").hidden).toBe(true);
+  });
+
   it("shows a supplied full total without expanding loaded navigation and discovers the final count", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(response(4, 2));
     await start({ total: 1000 });
@@ -80,6 +187,19 @@ describe("cursor grid interactions", () => {
     expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("6");
     expect(target("paginationPosition").textContent).toBe("Rows 4–5 of 6");
     expect(target("viewport").querySelector(".pvc-data-grid__spacer").style.height).toBe("240px");
+  });
+
+  it("never reports a supplied total below the rows already loaded", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response(4, 4, "later"));
+    await start({ total: 6 });
+    cell(1).focus();
+    key(cell(1), "End", { ctrlKey: true });
+    key(cell(4), "ArrowDown");
+    await settle();
+
+    expect(target("grid").dataset.pvcDataGridLoadedCount).toBe("8");
+    expect(target("grid").getAttribute("aria-rowcount")).toBe("9");
+    expect(target("paginationPosition").textContent).toBe("Rows 4–5 of 8");
   });
 
   it("preserves the known total when a loaded cursor session is snapshotted and reconnected", async () => {

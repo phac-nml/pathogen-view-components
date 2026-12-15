@@ -41,6 +41,7 @@ export class VirtualViewport {
   #fetchAfterRender = false;
   #resizeTimer = null;
   #resizeObserver = null;
+  #autoFillStopped = false;
 
   constructor({
     element,
@@ -80,8 +81,11 @@ export class VirtualViewport {
   get totalRows() {
     return this.#rowSource?.totalRows ?? 0;
   }
+  // A supplied total describes the result when it was counted; rows added
+  // since can load past it, so it never reports fewer than the loaded rows.
   get totalCount() {
-    return this.hasMore ? this.#knownTotal : this.totalRows;
+    if (!this.hasMore) return this.totalRows;
+    return this.#knownTotal === null ? null : Math.max(this.#knownTotal, this.totalRows);
   }
   get cursorMode() {
     return this.#pagination?.cursorMode === true;
@@ -147,7 +151,8 @@ export class VirtualViewport {
         },
         onVisibleRowsChanged: () => {
           this.#range = EMPTY_RANGE;
-          this.#scheduleRender();
+          // Small cursor batches may still leave the viewport too short to scroll.
+          this.#scheduleRender(this.cursorMode && this.#continueAutoFill());
         },
         setBusy: this.#paginationOptions.setBusy,
         handleError: this.#paginationOptions.handleError,
@@ -289,6 +294,23 @@ export class VirtualViewport {
     this.#viewport.querySelectorAll('[role="row"]').forEach((row) => row.remove());
     this.#viewport.appendChild(fragment);
     this.#element.removeAttribute("data-virtual-ready");
+  }
+
+  // Cursor batches keep loading until the viewport can scroll. A compact grid
+  // legitimately grows with its rows up to its maximum height, but a container
+  // with no height bound grows past the window and never scrolls, so filling
+  // would load the entire result.
+  #continueAutoFill() {
+    if (this.#autoFillStopped) return false;
+    if (this.#scroll?.clientHeight > window.innerHeight) {
+      console.warn(
+        "[pathogen--data-grid] Stopped loading cursor rows automatically: the scroll container " +
+          "has no height bound. Constrain the grid height (for example fill_container: true).",
+      );
+      this.#autoFillStopped = true;
+      return false;
+    }
+    return true;
   }
 
   #invalidateCells() {

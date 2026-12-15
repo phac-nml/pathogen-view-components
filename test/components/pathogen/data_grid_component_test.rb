@@ -406,6 +406,27 @@ module Pathogen
       assert_selector 'td[data-pathogen--data-grid-has-interactive="true"]'
     end
 
+    test 'declarative interactive: true column removes its widgets from the tab order' do
+      render_inline(Pathogen::DataGridComponent.new(virtual: true, rows: [{ id: 'S-1' }, { id: 'S-2' }])) do |grid|
+        grid.with_column('Action', interactive: true) do |row|
+          ActionController::Base.helpers.button_tag("Edit #{row[:id]}", type: 'button')
+        end
+      end
+
+      assert_selector 'div[role="gridcell"][data-pathogen--data-grid-has-interactive="true"]', count: 2
+      assert_selector 'div[role="gridcell"] button[tabindex="-1"]', count: 2
+      assert_no_selector 'div[role="gridcell"] button:not([tabindex])'
+    end
+
+    test 'declarative interactive: true column keeps plain text escaped' do
+      render_inline(Pathogen::DataGridComponent.new(rows: [{ name: '<b>Alpha</b>' }])) do |grid|
+        grid.with_column('Action', key: :name, interactive: true)
+      end
+
+      assert_selector 'td[data-pathogen--data-grid-has-interactive="true"]', text: '<b>Alpha</b>'
+      assert_no_selector 'td b'
+    end
+
     # rubocop:disable-next Metrics/BlockLength
     test 'renders live region, metadata warning, and footer slots outside scroll container' do
       render_inline(Pathogen::DataGridComponent.new(
@@ -777,6 +798,22 @@ module Pathogen
       assert_selector 'div[role="grid"][data-pvc-data-grid-column-widths="120.0,200.0"]'
       assert_selector 'div[data-pvc-data-grid-lane="pinned"][style*="grid-template-columns: 120.0px;"]'
       assert_selector 'div[data-pvc-data-grid-lane="center"][style*="grid-template-columns: 200.0px;"]'
+    end
+
+    [{ mode: :offset, total_count: 100 }, { mode: :cursor, next_cursor: 'next' }].each do |pagination|
+      test "regular grid ignores #{pagination[:mode]} pagination when announcing its row count" do
+        render_inline(Pathogen::DataGridComponent.new(
+                        virtual: false,
+                        virtual_pagination: pagination.merge(rows_url: '/rows'),
+                        rows: [{ id: 'S-001' }, { id: 'S-002' }]
+                      )) do |grid|
+          grid.with_column('ID', key: :id)
+        end
+
+        assert_selector 'table[role="grid"][aria-rowcount="3"]'
+        assert_no_selector '[data-pvc-data-grid-pagination-mode]'
+        assert_no_selector '[data-pathogen--data-grid-target="paginationStatus"]'
+      end
     end
 
     test 'virtual pagination exposes metadata attributes and total aria-rowcount' do

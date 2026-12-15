@@ -55,7 +55,7 @@ module Pathogen
 
     test 'cursor total is optional but must be a non-negative integer when supplied' do
       assert_nil cursor_grid(total_count: nil).virtual_total_count
-      assert_equal 0, cursor_grid(total_count: 0).virtual_total_count
+      assert_equal 0, cursor_grid(rows: [], total_count: 0).virtual_total_count
       assert_equal 12, cursor_grid(total_count: '12').virtual_total_count
       [-1, 'unknown', '', 1.5].each do |total_count|
         assert_raises(ArgumentError) { cursor_grid(total_count:) }
@@ -110,6 +110,24 @@ module Pathogen
       [{ mode: :other }, { next_cursor: 1 }, { next_cursor: '' }, { row_offset: 20 }].each do |options|
         assert_raises(ArgumentError) { cursor_grid(**options) }
       end
+    end
+
+    test 'cursor rejects a first batch that cannot be continued' do
+      error = assert_raises(ArgumentError) { cursor_grid(rows: [], next_cursor: 'next') }
+      assert_match(/rows/, error.message)
+
+      error = assert_raises(ArgumentError) { cursor_grid(rows: [{ id: 1 }, { id: 2 }, { id: 3 }], page_size: 2) }
+      assert_match(/page_size/, error.message)
+
+      assert cursor_grid(rows: [{ id: 1 }, { id: 2 }], page_size: 2, next_cursor: 'next')
+      assert cursor_grid(rows: [{ id: 1 }], page_size: 2, next_cursor: nil)
+    end
+
+    test 'a supplied total smaller than the loaded rows is raised to the loaded count' do
+      render_cursor(next_cursor: 'next', total_count: 1)
+
+      assert_selector '[role="grid"][aria-rowcount="3"][data-pvc-data-grid-total-count="2"]'
+      assert_selector '[data-pathogen--data-grid-target="paginationPosition"]', text: 'Rows 1–2 of 2'
     end
 
     test 'cursor preserves encoded filters and does not require a total count' do

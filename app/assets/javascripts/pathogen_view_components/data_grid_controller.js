@@ -4,6 +4,7 @@ import {
   columnIndexOf,
   firstDataCell,
   nextCellForKey,
+  nextVirtualCoordinate,
   rowIndexOf,
 } from "pathogen_view_components/data_grid_controller/navigation";
 
@@ -11,6 +12,7 @@ import { ensureCellFullyVisible } from "pathogen_view_components/data_grid_contr
 
 import {
   activateInteractiveElement,
+  consumesArrowKeys,
   focusInteractiveElement,
   handleInteractiveKeydown,
   hasInteractiveElements,
@@ -37,6 +39,7 @@ const NAVIGATION_KEYS = new Set([
   "PageUp",
 ]);
 
+const NATIVE_CLICK_SELECTOR = 'label, summary, [contenteditable]:not([contenteditable="false"])';
 const ENTER_WIDGET_MODE_KEYS = new Set(["Enter", "F2"]);
 const GRID_EDGE_SHORTCUT_KEYS = new Set(["Home", "End"]);
 
@@ -132,8 +135,9 @@ export default class extends Controller {
       return;
     }
 
-    // Prevent default to avoid text-selection flicker when clicking to focus a plain cell.
-    event.preventDefault();
+    // Prevent default to avoid text-selection flicker when clicking to focus a
+    // plain cell. Labels, summaries and editable regions act on click itself.
+    if (!event.target.closest(NATIVE_CLICK_SELECTOR)) event.preventDefault();
     this.#focusCell(cell);
   }
 
@@ -144,15 +148,23 @@ export default class extends Controller {
     const targetCell = this.#resolveCell(event.target);
     if (!targetCell) return;
 
-    const activeCell = this.#activeCell();
+    // A virtual grid's keydown target is the focused cell; resolving it through
+    // the cell index would rebuild an index of every cached cell per key press.
+    const activeCell = this.#isVirtual() ? targetCell : this.#activeCell();
     if (!activeCell) return;
 
     if (event.defaultPrevented) return;
 
-    const isInteractiveTarget = resolveInteractiveTarget(event.target, activeCell) !== null;
-    const isGridEdge = (event.ctrlKey || event.metaKey) && GRID_EDGE_SHORTCUT_KEYS.has(event.key);
+    // Alt combinations and Ctrl/Command with anything but Home/End are browser
+    // and system shortcuts (history, tab switching, line edges); leave them.
+    const commandKey = event.ctrlKey || event.metaKey;
+    const isGridEdge = commandKey && GRID_EDGE_SHORTCUT_KEYS.has(event.key);
+    if (event.altKey || (commandKey && !isGridEdge)) return;
 
-    if (isInteractiveTarget && !isGridEdge) {
+    const isInteractiveTarget = resolveInteractiveTarget(event.target, activeCell) !== null;
+
+    // Text fields own Ctrl/Command+Home and End for caret movement.
+    if (isInteractiveTarget && (!isGridEdge || consumesArrowKeys(event.target))) {
       handleInteractiveKeydown(event, activeCell, {
         exitWidgetMode: (cell) => this.#focusCell(cell),
         moveToInteractiveCell: (cell, direction) => this.#focusAdjacentInteractiveCell(cell, direction),
@@ -171,12 +183,26 @@ export default class extends Controller {
 
     if (this.#navigateCursorBoundary(event, activeCell)) return;
 
-    const map = this.#navigationCellMap();
-    const nextCell = this.#absoluteVirtualEdgeCell(event) || nextCellForKey(activeCell, event, map, this.#pageSize());
-    if (!nextCell) return;
+    if (this.#isVirtual()) {
+      const next = nextVirtualCoordinate({
+        rowIndex: rowIndexOf(activeCell),
+        columnIndex: columnIndexOf(activeCell),
+        event,
+        totalRows: this.#virtualViewport.totalRows,
+        lastColumnIndex: this.#virtualViewport.lastColumnIndex,
+        pageSize: this.#pageSize(),
+      });
+      if (!next) return;
 
-    event.preventDefault();
-    this.#focusCell(nextCell);
+      event.preventDefault();
+      this.#focusCoordinate(next.rowIndex, next.columnIndex);
+    } else {
+      const nextCell = nextCellForKey(activeCell, event, this.#navigationCellMap(), this.#pageSize());
+      if (!nextCell) return;
+
+      event.preventDefault();
+      this.#focusCell(nextCell);
+    }
 
     if ((event.ctrlKey || event.metaKey) && event.key === "Home" && this.hasScrollContainerTarget) {
       if (this.#virtualViewport) {
@@ -244,62 +270,40 @@ export default class extends Controller {
     return this.hasCellTarget ? [...this.cellTargets] : [];
   }
 
-  #absoluteVirtualEdgeCell(event) {
-    if (!this.#isVirtual() || !(event.ctrlKey || event.metaKey) || event.key !== "End") return null;
-    /* v8 ignore next -- defensive: virtual mode always has a viewport with at least one row here */
-    if (!this.#virtualViewport || this.#virtualViewport.totalRows < 1) return null;
-
-    const rowIndex = this.#virtualViewport.totalRows;
-    const columnIndex = this.#lastColumnIndex();
-    /* v8 ignore next -- defensive: a virtual grid always exposes at least one column */
-    if (columnIndex < 0) return null;
-
-    this.#virtualViewport.ensureVisible(rowIndex - 1, columnIndex);
-
-    /* v8 ignore next 5 -- defensive: ensureVisible renders the requested edge cell before this lookup */
-    return (
-      this.viewportTarget.querySelector(
-        `${CELL_SELECTOR}[data-pathogen--data-grid-row-index="${rowIndex}"][data-pathogen--data-grid-column-index="${columnIndex}"]`,
-      ) || this.#cellByCoordinate(rowIndex, columnIndex)
-    );
-  }
-
-  #lastColumnIndex() {
-    /* v8 ignore start -- defensive: only reached from the virtual edge-cell path; the non-virtual fallback is unused */
-    if (this.#virtualViewport) return this.#virtualViewport.lastColumnIndex;
-    const ariaColumnCount = Number.parseInt(this.gridTarget?.getAttribute("aria-colcount") || "", 10);
-    return Number.isFinite(ariaColumnCount) && ariaColumnCount > 0 ? ariaColumnCount - 1 : -1;
-    /* v8 ignore stop */
-  }
-
   #focusCell(cell) {
     const rowIndex = rowIndexOf(cell);
     const columnIndex = columnIndexOf(cell);
-
-    if (rowIndex !== null && columnIndex !== null) {
-      this.#pendingFocusCoordinate = { rowIndex, columnIndex };
+    if (rowIndex === null || columnIndex === null) {
+      this.#activateCell(cell);
+      return;
     }
 
-    if (this.#isVirtual()) {
-      /* v8 ignore next -- defensive: navigation always targets a cell with a numeric row index */
-      const virtualRowIndex = rowIndex === null ? null : rowIndex - 1;
-      this.#virtualViewport?.ensureVisible(virtualRowIndex, columnIndex);
-    }
+    this.#focusCoordinate(rowIndex, columnIndex);
+  }
 
-    const targetCell =
-      rowIndex !== null && columnIndex !== null ? this.#resolveConnectedCellByCoordinate(rowIndex, columnIndex) : cell;
+  // Focuses a logical cell, rendering it first. When its row is not loaded yet
+  // the coordinate stays pending and #restorePendingFocus completes the move.
+  #focusCoordinate(rowIndex, columnIndex) {
+    this.#pendingFocusCoordinate = { rowIndex, columnIndex };
+    this.#virtualViewport?.ensureVisible(rowIndex - 1, columnIndex);
 
-    /* v8 ignore next -- defensive: the resolved coordinate cell is connected when navigation reaches it */
+    const targetCell = this.#resolveConnectedCellByCoordinate(rowIndex, columnIndex);
+
+    // Cursor rows still loading keep the coordinate pending; focus moves when they arrive.
     if (
       !targetCell?.isConnected ||
       (this.#virtualViewport?.cursorMode && targetCell.closest('[role="row"][aria-busy="true"]'))
     )
       return;
 
+    this.#activateCell(targetCell);
+  }
+
+  #activateCell(cell) {
     this.#pendingFocusCoordinate = null;
-    this.#setActiveCell(targetCell);
-    targetCell.focus({ preventScroll: true });
-    this.#scrollCellIntoView(targetCell);
+    this.#setActiveCell(cell);
+    cell.focus({ preventScroll: true });
+    this.#scrollCellIntoView(cell);
   }
 
   #scrollCellIntoView(cell) {
@@ -478,7 +482,14 @@ export default class extends Controller {
       },
       { signal },
     );
-    document.addEventListener("turbo:before-cache", () => this.#teardown(), { signal });
+    document.addEventListener(
+      "turbo:before-cache",
+      () => {
+        this.#teardown();
+        this.#resumeIfStillConnected();
+      },
+      { signal },
+    );
     this.element.addEventListener("keydown", (event) => this.handleKeydown(event), {
       signal,
       capture: true,
@@ -543,6 +554,20 @@ export default class extends Controller {
     );
   }
 
+  // Teardown restores server markup for Turbo's snapshot. Usually the page is
+  // then replaced and Stimulus disconnects this controller, but a morph
+  // refresh or a permanent element keeps it in the document, and Stimulus
+  // would never call connect() again.
+  #resumeIfStillConnected() {
+    const resume = () => {
+      document.removeEventListener("turbo:render", resume);
+      document.removeEventListener("turbo:load", resume);
+      if (this.element.isConnected && !this.#abortController) this.connect();
+    };
+    document.addEventListener("turbo:render", resume);
+    document.addEventListener("turbo:load", resume);
+  }
+
   #isVirtual() {
     return this.hasViewportTarget;
   }
@@ -555,6 +580,10 @@ export default class extends Controller {
     const loadedText = this.#virtualStatusMessage("loadedText", null);
     this.gridTarget.setAttribute("aria-busy", "true");
     if (this.hasVirtualStatusTarget && loadingText) this.virtualStatusTarget.textContent = loadingText;
+
+    // Remember the server-rendered tab stop. Its row can be detached when the
+    // next cell is promoted, so the connected-cells sweep would miss it.
+    this.#lastActiveCell = this.viewportTarget.querySelector(FOCUSABLE_CELL_SELECTOR);
 
     this.#paginationCoordinator = new PaginationCoordinator({
       /* v8 ignore next -- defensive: virtual mode only initializes when the grid target exists */

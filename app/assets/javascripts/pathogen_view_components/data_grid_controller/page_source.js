@@ -3,8 +3,21 @@ import {
   pagesForRowRange,
   pagesForRowRangeWithPrefetch,
 } from "pathogen_view_components/data_grid_controller/page_cache";
+import { INTERACTIVE_SELECTOR } from "pathogen_view_components/data_grid_controller/widget_mode";
 
 const ROW_SELECTOR = '[role="row"]';
+const ACTIVE_ATTRIBUTE = "data-pathogen--data-grid-active";
+const TAB_STOP_SELECTOR = `[role="gridcell"], [role="rowheader"], [tabindex], ${INTERACTIVE_SELECTOR}`;
+
+// The controller owns the grid's single tab stop. A fragment may arrive marked
+// active (for example when the endpoint's grid has its own first row), so every
+// cell and widget starts out of the tab order.
+function deactivate(container) {
+  container.querySelectorAll(`[${ACTIVE_ATTRIBUTE}]`).forEach((cell) => cell.removeAttribute(ACTIVE_ATTRIBUTE));
+  container.querySelectorAll(TAB_STOP_SELECTOR).forEach((element) => {
+    element.tabIndex = -1;
+  });
+}
 const DEFAULT_PREFETCH_PAGES = 2;
 
 /**
@@ -27,6 +40,7 @@ export function parseRows(payload) {
 
   const container = document.createElement("div");
   container.innerHTML = entries.map((entry) => entry.html).join("");
+  deactivate(container);
   const parsedRows = container.querySelectorAll(ROW_SELECTOR);
 
   entries.forEach((entry, index) => {
@@ -52,6 +66,36 @@ export function buildRowsUrl({ url, origin = window.location.origin, searchParam
     if (value !== null && value !== undefined) requestUrl.searchParams.set(key, String(value));
   }
   return requestUrl;
+}
+
+// Client errors mean the request itself can no longer succeed: the query or
+// cursor no longer matches (400/409/410/422) or the session ended (401/403).
+// Retrying them is futile; the user needs a fresh result set.
+const REFRESH_REQUIRED_STATUSES = new Set([400, 401, 403, 409, 410, 422]);
+
+export function rowsError(message, refreshRequired) {
+  const error = new Error(message);
+  error.refreshRequired = refreshRequired;
+  return error;
+}
+
+// Fetches and decodes a rows payload, classifying failures for recovery.
+export async function fetchRowsPayload(fetchFn, url, signal) {
+  const response = await fetchFn(url, { headers: { Accept: "application/json" }, signal });
+  if (!response.ok) {
+    throw rowsError(
+      `Failed to fetch virtual grid rows (status ${response.status})`,
+      REFRESH_REQUIRED_STATUSES.has(response.status),
+    );
+  }
+
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    // An expired session typically redirects to an HTML sign-in page.
+    throw rowsError("The virtual grid rows response was not JSON.", true);
+  }
 }
 
 // Deduplicates concurrent requests for the same key, clearing the entry once settled.
@@ -175,6 +219,17 @@ export class PaginatedRowSource {
     return this.#cache.needsPage(page, this.#pageSize, this.#totalRows);
   }
 
+  #coversPage(rows, page) {
+    const start = (page - 1) * this.#pageSize;
+    const end = Math.min(start + this.#pageSize, this.#totalRows);
+    if (rows.size !== end - start) return false;
+
+    for (let index = start; index < end; index += 1) {
+      if (!rows.has(index)) return false;
+    }
+    return true;
+  }
+
   async #requestPage(page, signal) {
     const requestUrl = buildRowsUrl({
       url: this.#url,
@@ -184,19 +239,15 @@ export class PaginatedRowSource {
     });
 
     try {
-      const response = await this.#fetchFn(requestUrl.toString(), {
-        headers: { Accept: "application/json" },
-        signal,
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch virtual grid rows (status ${response.status})`);
-      }
-
-      const payload = await response.json();
+      const payload = await fetchRowsPayload(this.#fetchFn, requestUrl.toString(), signal);
       if (signal?.aborted) return { rows: new Map(), aborted: true };
 
       const rows = this.#parseRows(payload);
+      if (!this.#coversPage(rows, page)) {
+        // A shrunken result, a clamped limit or a mismatched page size. The
+        // missing rows would otherwise stay as loading placeholders forever.
+        throw rowsError("The page response no longer matches this grid.", true);
+      }
       const cacheChanged = this.#cache.storeRows(rows, this.#retainedRowIndex());
 
       return { rows, aborted: false, cacheChanged };

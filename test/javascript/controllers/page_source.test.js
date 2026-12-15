@@ -13,6 +13,24 @@ const makeSource = (overrides = {}) =>
   });
 
 describe("parseRows", () => {
+  it("parses fragments as inactive so the grid keeps one tab stop", () => {
+    const rows = parseRows({
+      rows: [
+        {
+          index: 0,
+          html: `<div role="row"><div role="gridcell" tabindex="0" data-pathogen--data-grid-target="cell" data-pathogen--data-grid-active="true"><button type="button">Edit</button><a href="/s/1">View</a><span tabindex="0">Custom</span></div></div>`,
+        },
+      ],
+    });
+    const row = rows.get(0);
+
+    expect(row.querySelector('[role="gridcell"]').getAttribute("tabindex")).toBe("-1");
+    expect(row.querySelector("[data-pathogen--data-grid-active]")).toBeNull();
+    expect(row.querySelector("button").getAttribute("tabindex")).toBe("-1");
+    expect(row.querySelector("a").getAttribute("tabindex")).toBe("-1");
+    expect(row.querySelector("span").getAttribute("tabindex")).toBe("-1");
+  });
+
   it("returns an empty map for missing or malformed payloads", () => {
     expect(parseRows(null).size).toBe(0);
     expect(parseRows({}).size).toBe(0);
@@ -59,6 +77,42 @@ describe("PaginatedRowSource.fetchPage error handling", () => {
     await expect(source.fetchPage(1)).rejects.toThrow(/status 500/);
   });
 
+  it.each([
+    [500, false],
+    [503, false],
+    [400, true],
+    [401, true],
+    [403, true],
+    [409, true],
+    [410, true],
+    [422, true],
+  ])("marks HTTP %s as refresh required: %s", async (status, refreshRequired) => {
+    const source = makeSource({ fetchFn: async () => ({ ok: false, status, json: async () => ({}) }) });
+
+    await expect(source.fetchPage(1)).rejects.toMatchObject({ refreshRequired });
+  });
+
+  it("treats a non-JSON response, such as a login page after a redirect, as refresh required", async () => {
+    const source = makeSource({
+      fetchFn: async () => ({ ok: true, redirected: true, json: async () => JSON.parse("<!DOCTYPE html>") }),
+    });
+
+    await expect(source.fetchPage(1)).rejects.toMatchObject({ refreshRequired: true });
+  });
+
+  it("resolves as aborted when the request is aborted while reading the body", async () => {
+    const source = makeSource({
+      fetchFn: async () => ({
+        ok: true,
+        json: async () => {
+          throw Object.assign(new Error("aborted"), { name: "AbortError" });
+        },
+      }),
+    });
+
+    await expect(source.fetchPage(1)).resolves.toMatchObject({ aborted: true });
+  });
+
   it("resolves as aborted when the request is aborted", async () => {
     const source = makeSource({
       fetchFn: async () => {
@@ -82,5 +136,27 @@ describe("PaginatedRowSource.fetchPage error handling", () => {
     });
 
     await expect(source.fetchPage(1)).rejects.toThrow(/network down/);
+  });
+});
+
+describe("PaginatedRowSource page coverage", () => {
+  const row = (index) => ({
+    index,
+    html: `<div role="row" data-pvc-data-grid-global-row-index="${index}">R${index}</div>`,
+  });
+  const sourceReturning = (rows) =>
+    makeSource({ pageSize: 4, totalRows: 10, fetchFn: async () => ({ ok: true, json: async () => ({ rows }) }) });
+
+  it("accepts a full page and a short final page", async () => {
+    await expect(sourceReturning([4, 5, 6, 7].map(row)).fetchPage(2)).resolves.toMatchObject({ aborted: false });
+    await expect(sourceReturning([8, 9].map(row)).fetchPage(3)).resolves.toMatchObject({ aborted: false });
+  });
+
+  it.each([
+    ["an empty page", []],
+    ["a short page before the end", [4, 5].map(row)],
+    ["rows from another page", [40, 41, 42, 43].map(row)],
+  ])("rejects %s as refresh required", async (_label, rows) => {
+    await expect(sourceReturning(rows).fetchPage(2)).rejects.toMatchObject({ refreshRequired: true });
   });
 });
