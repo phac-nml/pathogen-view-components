@@ -43,6 +43,7 @@ module Pathogen
 
       assert_selector 'button.inline-flex.items-center[class*="rounded-(--pvc-radius-action)"]',
                       text: 'Click me'
+      assert_selector 'button.touch-manipulation'
       assert_selector 'button[class*="min-h-(--pvc-control-size-medium)"]'
     end
 

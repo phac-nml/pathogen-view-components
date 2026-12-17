@@ -26,6 +26,7 @@ module Pathogen
 
       # Set the tag and type
       @system_arguments[:tag] = fetch_or_fallback(TAG_OPTIONS, tag, DEFAULT_TAG)
+      validate_anchor_href! if @system_arguments[:tag] == :a
       if @system_arguments[:tag] == :button
         @system_arguments[:type] =
           fetch_or_fallback(TYPE_OPTIONS, type, DEFAULT_TYPE)
@@ -49,6 +50,14 @@ module Pathogen
       arguments[:'data-view-component'] = true
 
       content_tag(tag_name, content, add_test_selector(arguments))
+    end
+
+    private
+
+    def validate_anchor_href!
+      return if @system_arguments[:href].present? || @system_arguments['href'].present?
+
+      raise ArgumentError, 'Anchor buttons require an href. Use tag: :button for actions.'
     end
   end
 end
