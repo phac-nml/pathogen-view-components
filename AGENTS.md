@@ -29,6 +29,20 @@ The toolchain (Ruby, Node, pnpm) comes from `devenv` (`devenv.nix`). Agent shell
 - Use `devenv shell -- <command>`, never `devenv shell -c <command>`; `-c` starts a clean environment without the project's gems and tools.
 - `AI_AGENT=1` keeps devenv non-interactive and quiet.
 
+## Environment & `devenv.sh` Rules (CRITICAL)
+
+> This is enforced, not just documented: [.github/hooks/enforce-devenv-shell.json](.github/hooks/enforce-devenv-shell.json) registers a `preToolUse` hook ([.github/hooks/scripts/enforce-devenv-shell.sh](.github/hooks/scripts/enforce-devenv-shell.sh)) that denies any agent `bash` tool call invoking `git`, `gh`, `bundle`, `rails`, `rake`, `rspec`, `ruby`, `pnpm`, `node`, `herb`, `i18n-tasks`, a `bin/*` script, or `devenv tasks run` unless the command is wrapped in `devenv shell --`.
+
+1. **Always execute commands inside `devenv`:** Prefix **every** terminal command with `AI_AGENT=1 devenv shell --` (for example, `AI_AGENT=1 devenv shell -- bin/test`).
+2. **Dash-dash is mandatory:** Use `devenv shell -- <command>`, never `devenv shell -c <command>`.
+3. **Suppress interactive TUIs:** Set `AI_AGENT=1` for `devenv` commands so they run in non-interactive agent mode.
+
+### Git Worktrees
+
+- **Prefer repository helper setup after creating a worktree:** this repository does not yet ship a `bin/worktree` wrapper, so after `git worktree add` you should copy over any needed local environment files (for example `devenv.local.nix`) from your main checkout before running setup.
+- If you use demo credentials locally, also copy `demo/config/master.key` into the new worktree (it is gitignored) before running demo-related commands.
+- After entering a new worktree, run `direnv allow .` (or use `AI_AGENT=1 devenv shell -- ...`) and then `AI_AGENT=1 devenv shell -- bin/setup --skip-demo`.
+
 ## Required Context
 
 Before UI or design-system work, read:
