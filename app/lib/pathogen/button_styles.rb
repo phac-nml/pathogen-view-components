@@ -11,6 +11,7 @@ module Pathogen
 
     BASE_CLASSES = %w[
       relative inline-flex items-center justify-center cursor-pointer select-none
+      touch-manipulation
       rounded-(--pvc-radius-action) font-sans font-medium no-underline border
       text-(length:--type-control) leading-5
       transition-[color,background-color,border-color] motion-reduce:transition-none

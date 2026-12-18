@@ -27,6 +27,14 @@ module Pathogen
       assert_selector 'a[href="/samples"]:not([type])', text: 'Samples'
     end
 
+    test 'raises when anchor button is missing href' do
+      error = assert_raises(ArgumentError) do
+        render_inline(Pathogen::BaseButton.new(tag: :a)) { 'Samples' }
+      end
+
+      assert_equal 'Anchor buttons require an href. Use tag: :button for actions.', error.message
+    end
+
     test 'keeps the existing disabled anchor conversion' do
       render_inline(Pathogen::BaseButton.new(tag: :a, href: '/samples', disabled: true)) { 'Samples' }
 
