@@ -36,6 +36,7 @@ curated_examples = [
   { id: 'button', title: 'Buttons', source: File.join(CATALOG, 'examples/button.html.erb') },
   { id: 'tabs', title: 'Tabs', source: File.join(CATALOG, 'examples/tabs.html.erb') },
   { id: 'form', title: 'Form controls', source: File.join(CATALOG, 'examples/form.html.erb') },
+  { id: 'dialog', title: 'Dialog', source: File.join(CATALOG, 'examples/dialog.html.erb') },
   {
     id: 'link',
     title: 'Links',
@@ -85,7 +86,7 @@ render_frame = lambda do |theme, frame_id, title, heading, source|
   <<~MARKDOWN
     #{heading}#{theme.capitalize} preview
 
-    <iframe title="#{title} — #{theme} preview" src="#{BASE}/examples/#{filename}" loading="lazy" style="display:block;width:100%;height:260px;border:1px solid currentColor;border-radius:4px;"></iframe>
+    <iframe title="#{title} — #{theme} preview" src="#{BASE}/examples/#{filename}" loading="lazy" style="display:block;width:100%;height:#{frame_id.start_with?('dialog') ? 550 : 260}px;border:1px solid currentColor;border-radius:4px;"></iframe>
 
     [Open #{theme} preview](#{BASE}/examples/#{filename})
   MARKDOWN
